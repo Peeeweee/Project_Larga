@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bus, TramFront, TrainFront, Ship, Plane, ShieldCheck, Compass } from 'lucide-react';
+import { Plane, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 interface AccountSwitchOverlayProps {
   targetName: string;
@@ -10,8 +10,8 @@ interface AccountSwitchOverlayProps {
 }
 
 /**
- * Crisp 1.4-second Scene-4-style Passport Cover transition played when
- * switching between Larga accounts.
+ * Smooth, kinetic 1.8-second Boarding-Gate & Ink-Stamp Passport Transition
+ * played whenever switching between Larga accounts.
  */
 export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
   targetName,
@@ -20,71 +20,101 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
   targetInitials,
   onComplete,
 }) => {
+  const [phase, setPhase] = useState<'enter' | 'travel' | 'stamped' | 'exit'>('enter');
   const [progress, setProgress] = useState(0);
-  const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    const duration = 1250;
+    const duration = 1550;
     const start = performance.now();
     let rafId = 0;
 
+    const enterTimer = window.setTimeout(() => setPhase('travel'), 40);
+    const stampTimer = window.setTimeout(() => setPhase('stamped'), 1050);
+
     const tick = (now: number) => {
-      const pct = Math.min(100, ((now - start) / duration) * 100);
-      setProgress(pct);
-      if (pct >= 100) {
-        setFading(true);
-        window.setTimeout(onComplete, 260);
+      const t = Math.min(1, (now - start) / duration);
+      // Smooth cubic ease-out curve for the gliding plane & track
+      const eased = 1 - Math.pow(1 - t, 3);
+      setProgress(eased * 100);
+      if (t >= 1) {
+        setPhase('exit');
+        window.setTimeout(onComplete, 340);
         return;
       }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(enterTimer);
+      clearTimeout(stampTimer);
+    };
   }, [onComplete]);
 
   return (
     <div
-      className={`fixed inset-0 z-[2200] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-4 sm:p-8 transition-opacity duration-250 ${
-        fading ? 'opacity-0' : 'opacity-100'
+      className={`fixed inset-0 z-[2200] bg-[var(--bg-canvas)]/96 backdrop-blur-md text-[var(--text-primary)] flex items-center justify-center p-4 sm:p-8 transition-all duration-350 ${
+        phase === 'exit' ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
       }`}
       style={{
         backgroundImage:
-          'radial-gradient(color-mix(in srgb, var(--text-primary) 9%, transparent) 1px, transparent 1px)',
+          'radial-gradient(color-mix(in srgb, var(--text-primary) 10%, transparent) 1px, transparent 1px)',
         backgroundSize: '20px 20px',
       }}
     >
-      <div className="w-full max-w-xl larga-surface rounded-3xl p-6 sm:p-10 relative overflow-hidden text-center">
-        {/* Double Hairline Passport Border + Corner Crop Marks */}
-        <div className="pointer-events-none absolute inset-3 rounded-2xl border border-[var(--border-hairline)]" />
-        <div className="pointer-events-none absolute top-5 left-5 w-4 h-4 border-t-2 border-l-2 border-[var(--border-strong)] opacity-55" />
-        <div className="pointer-events-none absolute top-5 right-5 w-4 h-4 border-t-2 border-r-2 border-[var(--border-strong)] opacity-55" />
-        <div className="pointer-events-none absolute bottom-5 left-5 w-4 h-4 border-b-2 border-l-2 border-[var(--border-strong)] opacity-55" />
-        <div className="pointer-events-none absolute bottom-5 right-5 w-4 h-4 border-b-2 border-r-2 border-[var(--border-strong)] opacity-55" />
+      <style>{`
+        @keyframes larga-switch-stamp {
+          0% { transform: scale(1.9) rotate(-18deg); opacity: 0; }
+          60% { transform: scale(0.92) rotate(-6deg); opacity: 1; }
+          100% { transform: scale(1) rotate(-7deg); opacity: 1; }
+        }
+        @keyframes larga-switch-ripple {
+          0% { transform: scale(0.75); opacity: 0.7; }
+          100% { transform: scale(1.75); opacity: 0; }
+        }
+        .larga-sw-stamp { animation: larga-switch-stamp 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .larga-sw-ripple { animation: larga-switch-ripple 0.9s ease-out forwards; }
+      `}</style>
 
-        {/* Corner Stamps */}
-        <div className="hidden sm:flex flex-col items-center justify-center absolute top-7 left-7 w-16 h-16 rounded-full border-[1.5px] border-dashed border-[var(--border-strong)]/55 text-[8px] font-mono-code font-bold uppercase text-[var(--text-secondary)] -rotate-12">
-          <span>PASS</span>
-          <span>SWITCH</span>
-        </div>
-        <div className="hidden sm:flex items-center gap-1 absolute top-8 right-7 px-2.5 py-1 rounded-xl border-[1.5px] border-[var(--border-strong)]/60 text-[8px] font-mono-code font-bold uppercase bg-[var(--bg-elevated)] rotate-6">
-          <ShieldCheck className="w-3 h-3" /> SHA-256
-        </div>
+      {/* Spring-Animated Boarding Pass / Passport Card */}
+      <div
+        className={`w-full max-w-lg larga-surface rounded-3xl p-6 sm:p-8 relative overflow-hidden transition-all duration-500 ease-out ${
+          phase === 'enter'
+            ? 'opacity-0 translate-y-6 scale-95'
+            : phase === 'exit'
+              ? 'opacity-0 -translate-y-4 scale-105'
+              : 'opacity-100 translate-y-0 scale-100'
+        }`}
+      >
+        {/* Double hairline border + corner crop marks */}
+        <div className="pointer-events-none absolute inset-2.5 rounded-2xl border border-[var(--border-hairline)]" />
+        <div className="pointer-events-none absolute top-4 left-4 w-4 h-4 border-t-2 border-l-2 border-[var(--border-strong)] opacity-55" />
+        <div className="pointer-events-none absolute top-4 right-4 w-4 h-4 border-t-2 border-r-2 border-[var(--border-strong)] opacity-55" />
+        <div className="pointer-events-none absolute bottom-4 left-4 w-4 h-4 border-b-2 border-l-2 border-[var(--border-strong)] opacity-55" />
+        <div className="pointer-events-none absolute bottom-4 right-4 w-4 h-4 border-b-2 border-r-2 border-[var(--border-strong)] opacity-55" />
 
-        <div className="relative z-10 flex flex-col items-center space-y-4 py-2">
-          {/* Rotating Astrolabe Ring around Target Account Avatar / L! */}
+        <div className="relative z-10 flex flex-col items-center text-center space-y-5">
+          {/* Top Gate Status Pill */}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono-code font-bold uppercase tracking-widest bg-[var(--bg-elevated)] border border-[var(--border-strong)]">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            {phase === 'stamped' || phase === 'exit' ? 'PASSPORT VERIFIED' : 'BOARDING NEW PASSPORT'}
+          </span>
+
+          {/* Rotating Astrolabe Ring + Traveler Photo */}
           <div className="relative w-28 h-28 flex items-center justify-center">
             <svg
               viewBox="0 0 160 160"
-              className="animate-[spin_10s_linear_infinite] absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-45"
+              className="animate-[spin_8s_linear_infinite] absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-50"
               fill="none"
             >
-              <circle cx="80" cy="80" r="74" stroke="currentColor" strokeWidth="1.8" strokeDasharray="4 6" />
-              <circle cx="80" cy="6" r="3.5" fill="currentColor" />
-              <circle cx="154" cy="80" r="2.5" fill="currentColor" />
-              <circle cx="80" cy="154" r="3.5" fill="currentColor" />
-              <circle cx="6" cy="80" r="2.5" fill="currentColor" />
+              <circle cx="80" cy="80" r="74" stroke="currentColor" strokeWidth="2" strokeDasharray="5 7" />
+              <circle cx="80" cy="6" r="4" fill="currentColor" />
+              <circle cx="154" cy="80" r="3" fill="currentColor" />
+              <circle cx="80" cy="154" r="4" fill="currentColor" />
+              <circle cx="6" cy="80" r="3" fill="currentColor" />
             </svg>
-            <div className="w-20 h-20 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[3px] border-[var(--border-strong)] shadow-[3px_5px_0px_var(--border-hairline)] flex items-center justify-center font-sketch font-bold text-3xl overflow-hidden">
+            <div className="w-20 h-20 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[3px] border-[var(--border-strong)] shadow-[4px_5px_0px_var(--border-hairline)] flex items-center justify-center font-sketch font-bold text-3xl overflow-hidden">
               {targetAvatarUrl ? (
                 <img src={targetAvatarUrl} alt={targetName} className="w-full h-full object-cover" />
               ) : (
@@ -93,51 +123,60 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
             </div>
           </div>
 
+          {/* Traveler Name & Handle */}
           <div className="space-y-1">
-            <div className="font-mono-code text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
-              LOADING TRAVEL PASSPORT
-            </div>
-            <h2 className="font-sketch text-4xl sm:text-5xl font-bold leading-tight">
+            <h2 className="font-sketch text-4xl sm:text-5xl font-bold leading-none">
               <span className="ink-highlight">{targetName}</span>
             </h2>
-            <p className="font-mono-code text-xs text-[var(--text-secondary)]">{targetHandle}</p>
+            <div className="font-mono-code text-xs text-[var(--text-secondary)]">
+              {targetHandle} · SHA-256 Chain Ready
+            </div>
           </div>
 
-          {/* 5-Mode Transit Pill Ribbon */}
-          <div className="flex items-center justify-center gap-1.5 flex-wrap">
-            {[
-              { icon: <Bus className="w-3 h-3" />, label: 'Bus' },
-              { icon: <TramFront className="w-3 h-3" />, label: 'Jeepney' },
-              { icon: <TrainFront className="w-3 h-3" />, label: 'Rail' },
-              { icon: <Ship className="w-3 h-3" />, label: 'Ferry' },
-              { icon: <Plane className="w-3 h-3" />, label: 'Flight' },
-            ].map((m) => (
+          {/* Animated Gliding Plane Along Dashed Route Track */}
+          <div className="w-full max-w-sm pt-2 space-y-2">
+            <div className="relative h-8 flex items-center">
+              {/* Origin dot */}
+              <span className="w-3 h-3 rounded-full border-2 border-[var(--border-strong)] bg-[var(--bg-surface)] z-10 shrink-0" />
+              {/* Dashed route line + solid filled trail */}
+              <div className="relative flex-1 mx-2 h-0.5 border-t-2 border-dashed border-[var(--border-strong)]/35">
+                <div
+                  className="absolute left-0 -top-[2px] h-[2px] bg-[var(--text-primary)]"
+                  style={{ width: `${progress}%` }}
+                />
+                {/* Gliding Plane Icon */}
+                <div
+                  className="absolute -top-3.5 -translate-x-1/2 w-7 h-7 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)] flex items-center justify-center shadow-[2px_2px_0px_var(--border-hairline)]"
+                  style={{ left: `${progress}%` }}
+                >
+                  <Plane className="w-3.5 h-3.5 rotate-45" />
+                </div>
+              </div>
+              {/* Destination dot */}
               <span
-                key={m.label}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)]"
-              >
-                {m.icon}
-                {m.label}
-              </span>
-            ))}
-          </div>
-
-          {/* Crisp Progress Bar */}
-          <div className="w-full max-w-xs pt-2 space-y-1.5">
-            <div className="h-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] overflow-hidden">
-              <div
-                className="h-full bg-[var(--text-primary)] transition-[width] duration-75"
-                style={{ width: `${progress}%` }}
+                className={`w-3 h-3 rounded-full border-2 border-[var(--border-strong)] z-10 shrink-0 transition-colors ${
+                  progress > 95 ? 'bg-[var(--text-primary)]' : 'bg-[var(--bg-surface)]'
+                }`}
               />
             </div>
-            <div className="flex items-center justify-between text-[9px] font-mono-code text-[var(--text-muted)]">
-              <span className="inline-flex items-center gap-1">
-                <Compass className="w-3 h-3" /> LARGA PASSPORT
-              </span>
+
+            <div className="flex items-center justify-between text-[10px] font-mono-code text-[var(--text-muted)]">
+              <span>LOADING TRIPS &amp; CHAIN</span>
               <span>{Math.round(progress)}%</span>
             </div>
           </div>
         </div>
+
+        {/* Tactile Ink Stamp Drop when loaded */}
+        {(phase === 'stamped' || phase === 'exit') && (
+          <div className="larga-sw-stamp absolute right-6 top-6 z-20">
+            <div className="larga-sw-ripple absolute inset-0 rounded-xl border-2 border-[var(--border-strong)] pointer-events-none" />
+            <div className="px-3 py-1 rounded-xl border-2 border-[var(--border-strong)] bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] font-mono-code text-[10px] font-extrabold tracking-widest uppercase inline-flex items-center gap-1 shadow-[3px_3px_0px_var(--border-hairline)]">
+              <CheckCircle2 className="w-3 h-3" />
+              BOARDED
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
