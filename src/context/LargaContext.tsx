@@ -99,13 +99,17 @@ interface LargaContextValue {
   confirmVisit: (destinationId: string, visited: boolean) => void;
   toggleWishlist: (destinationId: string) => void;
   addCustomDestination: (dest: Destination) => void;
+  updateCustomDestination: (id: string, patch: Partial<Destination>) => void;
+  removeCustomDestination: (id: string) => void;
   addPlannedTrip: (trip: Omit<PlannedTrip, 'id'>) => void;
+  updatePlannedTrip: (id: string, patch: Partial<PlannedTrip>) => void;
   removePlannedTrip: (id: string) => void;
 
   // Journeys
   addJourney: (journey: Omit<Journey, 'id'>) => void;
   updateJourney: (id: string, patch: Partial<Journey>) => void;
   deleteJourney: (id: string) => void;
+  duplicateJourney: (id: string) => void;
 
   // Tickets
   purchaseTicket: (params: {
@@ -133,12 +137,16 @@ interface LargaContextValue {
   validateAndBoardTicket: (ticketId: string, alsoLogJourney: boolean) => void;
   requestRefundTicket: (ticketId: string) => void;
   confirmPendingTicket: (ticketId: string) => void;
+  archiveTicket: (ticketId: string) => void;
+  transferTicketToFriend: (ticketId: string, friendId: string) => void;
 
   // Friends & Social
   addFriendByHandle: (name: string, username: string, location: string) => void;
   acceptFriendRequest: (friendId: string) => void;
   removeFriend: (friendId: string) => void;
   createSharedTrip: (trip: Omit<SharedTrip, 'id' | 'createdBy'>) => void;
+  updateSharedTrip: (id: string, patch: Partial<SharedTrip>) => void;
+  deleteSharedTrip: (id: string) => void;
 
   // Challenges
   toggleJoinChallenge: (challengeId: string) => void;
@@ -664,6 +672,34 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [pushToast]
   );
 
+  const updateCustomDestination = useCallback(
+    (id: string, patch: Partial<Destination>) => {
+      setState((prev) => ({
+        ...prev,
+        destinations: prev.destinations.map((d) => (d.id === id ? { ...d, ...patch } : d)),
+      }));
+      pushToast({ title: 'Pinned place updated', variant: 'success' });
+    },
+    [pushToast]
+  );
+
+  const removeCustomDestination = useCallback(
+    (id: string) => {
+      const target = state.destinations.find((d) => d.id === id);
+      setState((prev) => ({
+        ...prev,
+        destinations: prev.destinations.filter((d) => d.id !== id),
+        plannedTrips: prev.plannedTrips.filter((p) => p.destinationId !== id),
+      }));
+      pushToast({
+        title: target ? `Removed ${target.name}` : 'Pinned place removed',
+        description: 'Deleted from your Discover list and Explore map.',
+        variant: 'info',
+      });
+    },
+    [state.destinations, pushToast]
+  );
+
   const addPlannedTrip = useCallback(
     (trip: Omit<PlannedTrip, 'id'>) => {
       const id = `pt-${Date.now()}`;
@@ -679,12 +715,45 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [pushToast]
   );
 
+  const updatePlannedTrip = useCallback(
+    (id: string, patch: Partial<PlannedTrip>) => {
+      setState((prev) => ({
+        ...prev,
+        plannedTrips: prev.plannedTrips.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+      }));
+      pushToast({ title: 'Planned trip updated', variant: 'success' });
+    },
+    [pushToast]
+  );
+
   const removePlannedTrip = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
       plannedTrips: prev.plannedTrips.filter((p) => p.id !== id),
     }));
   }, []);
+
+  const duplicateJourney = useCallback(
+    (id: string) => {
+      const src = state.journeys.find((j) => j.id === id);
+      if (!src) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const copy: Journey = {
+        ...src,
+        id: `jrn-${Date.now()}`,
+        date: today,
+        linkedTicketId: undefined,
+        expenseSource: 'manual',
+      };
+      setState((prev) => ({ ...prev, journeys: [copy, ...prev.journeys] }));
+      pushToast({
+        title: `Repeated ride: ${src.originName} → ${src.destinationName}`,
+        description: `Logged for ${today} in My Trips.`,
+        variant: 'success',
+      });
+    },
+    [state.journeys, pushToast]
+  );
 
   const addJourney = useCallback(
     (journeyInput: Omit<Journey, 'id'>) => {
@@ -1042,6 +1111,55 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [state.tickets, pushToast, recordChainEvent]
   );
 
+  const archiveTicket = useCallback(
+    (ticketId: string) => {
+      const target = state.tickets.find((t) => t.id === ticketId);
+      setState((prev) => ({
+        ...prev,
+        tickets: prev.tickets.filter((t) => t.id !== ticketId),
+      }));
+      pushToast({
+        title: target ? `Archived ${target.ticketCode}` : 'Ticket archived',
+        description: 'Removed from wallet list. Its SHA-256 chain proof remains intact.',
+        variant: 'info',
+      });
+    },
+    [state.tickets, pushToast]
+  );
+
+  const transferTicketToFriend = useCallback(
+    (ticketId: string, friendId: string) => {
+      const ticket = state.tickets.find((t) => t.id === ticketId);
+      const friend = state.friends.find((f) => f.id === friendId);
+      if (!ticket || !friend) return;
+      const recipientAddress = `0x${friend.id.replace(/[^a-f0-9]/gi, '').padEnd(40, '7').slice(0, 40)}`;
+      setState((prev) => ({
+        ...prev,
+        tickets: prev.tickets.map((t) =>
+          t.id === ticketId
+            ? {
+                ...t,
+                ownerName: friend.name,
+                ownerAddress: recipientAddress,
+                status: 'used',
+              }
+            : t
+        ),
+      }));
+      recordChainEvent(
+        'TICKET_ISSUED',
+        `Transferred ${ticket.ticketCode} to ${friend.name} (${friend.username})`,
+        `${ticket.ticketCode}|TRANSFER|${friend.username}`
+      );
+      pushToast({
+        title: `Transferred ${ticket.ticketCode} to ${friend.name}`,
+        description: 'Transfer stamped onto your SHA-256 Travel Chain.',
+        variant: 'success',
+      });
+    },
+    [state.tickets, state.friends, pushToast, recordChainEvent]
+  );
+
   const addFriendByHandle = useCallback(
     (name: string, username: string, location: string) => {
       const cleanHandle = username.startsWith('@') ? username : `@${username}`;
@@ -1114,6 +1232,32 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       pushToast({ title: `Shared trip created: ${trip.title}`, variant: 'success' });
     },
     [pushToast]
+  );
+
+  const updateSharedTrip = useCallback(
+    (id: string, patch: Partial<SharedTrip>) => {
+      setState((prev) => ({
+        ...prev,
+        sharedTrips: prev.sharedTrips.map((st) => (st.id === id ? { ...st, ...patch } : st)),
+      }));
+      pushToast({ title: 'Shared trip updated', variant: 'success' });
+    },
+    [pushToast]
+  );
+
+  const deleteSharedTrip = useCallback(
+    (id: string) => {
+      const target = state.sharedTrips.find((st) => st.id === id);
+      setState((prev) => ({
+        ...prev,
+        sharedTrips: prev.sharedTrips.filter((st) => st.id !== id),
+      }));
+      pushToast({
+        title: target ? `Deleted shared trip "${target.title}"` : 'Shared trip deleted',
+        variant: 'info',
+      });
+    },
+    [state.sharedTrips, pushToast]
   );
 
   const toggleJoinChallenge = useCallback(
@@ -1449,20 +1593,28 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         confirmVisit,
         toggleWishlist,
         addCustomDestination,
+        updateCustomDestination,
+        removeCustomDestination,
         addPlannedTrip,
+        updatePlannedTrip,
         removePlannedTrip,
         addJourney,
         updateJourney,
         deleteJourney,
+        duplicateJourney,
         purchaseTicket,
         saveScannedTicketAndTrip,
         validateAndBoardTicket,
         requestRefundTicket,
         confirmPendingTicket,
+        archiveTicket,
+        transferTicketToFriend,
         addFriendByHandle,
         acceptFriendRequest,
         removeFriend,
         createSharedTrip,
+        updateSharedTrip,
+        deleteSharedTrip,
         toggleJoinChallenge,
         accounts,
         currentAccount,
