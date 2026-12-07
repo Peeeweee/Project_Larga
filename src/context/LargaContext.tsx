@@ -58,6 +58,9 @@ interface LargaContextValue {
   focusedDestinationId: string | null;
   focusDestinationOnMap: (destinationId: string) => void;
   clearFocusedDestination: () => void;
+  pendingOpenLogTrip: boolean;
+  openLogTripModal: () => void;
+  clearPendingOpenLogTrip: () => void;
   toasts: ToastNotification[];
   pushToast: (toast: Omit<ToastNotification, 'id'>) => void;
   dismissToast: (id: string) => void;
@@ -137,6 +140,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [state, setState] = useState<LargaState>(() => loadPersistedState());
   const [activePage, setActivePage] = useState<PageId>('scan');
   const [focusedDestinationId, setFocusedDestinationId] = useState<string | null>(null);
+  const [pendingOpenLogTrip, setPendingOpenLogTrip] = useState(false);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
   const pushToast = useCallback((toast: Omit<ToastNotification, 'id'>) => {
@@ -917,6 +921,15 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setFocusedDestinationId(null);
   }, []);
 
+  const openLogTripModal = useCallback(() => {
+    setPendingOpenLogTrip(true);
+    setActivePage('journeys');
+  }, []);
+
+  const clearPendingOpenLogTrip = useCallback(() => {
+    setPendingOpenLogTrip(false);
+  }, []);
+
   return (
     <LargaContext.Provider
       value={{
@@ -927,6 +940,9 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         focusedDestinationId,
         focusDestinationOnMap,
         clearFocusedDestination,
+        pendingOpenLogTrip,
+        openLogTripModal,
+        clearPendingOpenLogTrip,
         toasts,
         pushToast,
         dismissToast,

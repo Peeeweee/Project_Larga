@@ -33,7 +33,7 @@ interface RejectedScanState {
 }
 
 export const ScanTicketPage: React.FC = () => {
-  const { state, metrics, saveScannedTicketAndTrip, setActivePage } = useLarga();
+  const { state, metrics, saveScannedTicketAndTrip, setActivePage, openLogTripModal } = useLarga();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -193,7 +193,7 @@ export const ScanTicketPage: React.FC = () => {
           ) : (
             <button
               type="button"
-              onClick={() => setActivePage('journeys')}
+              onClick={openLogTripModal}
               className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -256,7 +256,7 @@ export const ScanTicketPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActivePage('journeys')}
+                  onClick={openLogTripModal}
                   className="larga-btn-secondary px-4 py-2.5 rounded-full text-xs font-medium cursor-pointer"
                 >
                   Enter trip manually instead

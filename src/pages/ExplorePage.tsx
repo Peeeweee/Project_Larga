@@ -24,6 +24,7 @@ export const ExplorePage: React.FC = () => {
     confirmVisit,
     toggleWishlist,
     setActivePage,
+    openLogTripModal,
   } = useLarga();
 
   const [selectedId, setSelectedId] = useState<string>(
@@ -304,7 +305,7 @@ export const ExplorePage: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setActivePage('journeys')}
+                    onClick={openLogTripModal}
                     className="larga-btn-secondary px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Route className="w-3.5 h-3.5" />

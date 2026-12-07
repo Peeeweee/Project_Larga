@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Search,
@@ -71,6 +71,8 @@ export const JourneysPage: React.FC = () => {
     updateJourney,
     deleteJourney,
     focusDestinationOnMap,
+    pendingOpenLogTrip,
+    clearPendingOpenLogTrip,
   } = useLarga();
 
   const [viewMode, setViewMode] = useState<'timeline' | 'table'>('timeline');
@@ -83,6 +85,15 @@ export const JourneysPage: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<JourneyFormState>(DEFAULT_FORM);
   const [detailJourney, setDetailJourney] = useState<Journey | null>(null);
+
+  useEffect(() => {
+    if (pendingOpenLogTrip) {
+      setEditingId(null);
+      setForm(DEFAULT_FORM);
+      setFormOpen(true);
+      clearPendingOpenLogTrip();
+    }
+  }, [pendingOpenLogTrip, clearPendingOpenLogTrip]);
 
   const filteredJourneys = useMemo(() => {
     return [...state.journeys]

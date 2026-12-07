@@ -98,6 +98,7 @@ export const DashboardPage: React.FC = () => {
     setActivePage,
     focusDestinationOnMap,
     toggleWishlist,
+    openLogTripModal,
   } = useLarga();
 
   const currency = state.settings.currency;
@@ -201,7 +202,7 @@ export const DashboardPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setActivePage('journeys')}
+            onClick={openLogTripModal}
             className="larga-btn-secondary px-4 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
