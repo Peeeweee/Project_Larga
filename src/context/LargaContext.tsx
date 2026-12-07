@@ -5,6 +5,8 @@ import type {
   Destination,
   Friend,
   Journey,
+  LargaBlock,
+  LargaBlockEventType,
   LargaState,
   PageId,
   PlannedTrip,
@@ -15,7 +17,12 @@ import type {
   UserProfile,
 } from '../types/larga';
 import { ACHIEVEMENT_DEFS, createInitialState } from '../data/seedData';
-import { mintSimulatedTicketProof } from '../utils/blockchain';
+import {
+  appendChainedBlock,
+  createGenesisBlock,
+  mintSimulatedTicketProof,
+} from '../utils/blockchain';
+import { connectPolygonWallet } from '../utils/polygonClient';
 
 const STORAGE_KEY = 'larga_platform_state_v2';
 
@@ -72,6 +79,7 @@ interface LargaContextValue {
   updateSettings: (patch: Partial<AppSettings>) => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
   toggleWalletConnection: () => void;
+  connectMetaMaskPolygon: () => Promise<void>;
   resetDemoData: () => void;
 
   // Destinations
@@ -177,6 +185,62 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore quota errors
     }
   }, [state]);
+
+  // Initialize real SHA-256 Genesis + initial blocks if ledgerBlocks is empty
+  useEffect(() => {
+    if (state.ledgerBlocks && state.ledgerBlocks.length > 0) return;
+    let cancelled = false;
+    (async () => {
+      let chain: LargaBlock[] = [await createGenesisBlock(state.profile.walletAddress)];
+      chain = await appendChainedBlock(chain, {
+        eventType: 'TICKET_ISSUED',
+        summary: 'Ticket LRG-2026-8841 · Davao City → Cagayan de Oro City',
+        payload: 'LRG-2026-8841|PHP685',
+        ownerAddress: state.profile.walletAddress,
+      });
+      chain = await appendChainedBlock(chain, {
+        eventType: 'VISIT_CONFIRMED',
+        summary: 'Visit confirmed · Manila, Philippines',
+        payload: 'manila|2026-11-18',
+        ownerAddress: state.profile.walletAddress,
+      });
+      chain = await appendChainedBlock(chain, {
+        eventType: 'BADGE_STAMPED',
+        summary: 'Badge stamped · Island Hopper (IH-03)',
+        payload: 'BADGE-IH-03',
+        ownerAddress: state.profile.walletAddress,
+      });
+      if (!cancelled) {
+        setState((prev) =>
+          prev.ledgerBlocks && prev.ledgerBlocks.length > 0
+            ? prev
+            : { ...prev, ledgerBlocks: chain }
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [state.ledgerBlocks, state.profile.walletAddress]);
+
+  const recordChainEvent = useCallback(
+    (eventType: LargaBlockEventType, summary: string, payload: string) => {
+      const ownerAddress = state.profile.walletAddress;
+      setState((prev) => {
+        const currentChain = prev.ledgerBlocks || [];
+        void appendChainedBlock(currentChain, {
+          eventType,
+          summary,
+          payload,
+          ownerAddress,
+        }).then((nextChain) => {
+          setState((latest) => ({ ...latest, ledgerBlocks: nextChain }));
+        });
+        return prev;
+      });
+    },
+    [state.profile.walletAddress]
+  );
 
   // Derived metrics (single source of truth across all 10 pages)
   const metrics = useMemo<DerivedMetrics>(() => {
@@ -411,10 +475,35 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     });
     pushToast({
-      title: 'Simulated wallet state updated',
-      description: 'Prototype mode — no real cryptocurrency or gas fees involved.',
+      title: 'Travel Pass status updated',
       variant: 'info',
     });
+  }, [pushToast]);
+
+  const connectMetaMaskPolygon = useCallback(async () => {
+    try {
+      const { address, networkName } = await connectPolygonWallet();
+      setState((prev) => ({
+        ...prev,
+        profile: {
+          ...prev.profile,
+          walletAddress: address,
+          walletConnected: true,
+          walletNetwork: networkName,
+        },
+      }));
+      pushToast({
+        title: `Connected to ${networkName}`,
+        description: `${address.slice(0, 8)}...${address.slice(-6)} via Viem`,
+        variant: 'success',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Wallet connection unavailable',
+        description: err instanceof Error ? err.message : 'Could not connect browser wallet.',
+        variant: 'info',
+      });
+    }
   }, [pushToast]);
 
   const resetDemoData = useCallback(() => {
@@ -445,13 +534,20 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }));
       const dest = state.destinations.find((d) => d.id === destinationId);
       if (dest) {
+        if (visited) {
+          recordChainEvent(
+            'VISIT_CONFIRMED',
+            `Visit confirmed · ${dest.name}, ${dest.country}`,
+            `${dest.id}|${today}`
+          );
+        }
         pushToast({
           title: visited ? `Visit confirmed: ${dest.name}` : `Marked ${dest.name} as unexplored`,
           variant: visited ? 'success' : 'info',
         });
       }
     },
-    [state.destinations, pushToast]
+    [state.destinations, pushToast, recordChainEvent]
   );
 
   const toggleWishlist = useCallback(
@@ -632,14 +728,20 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         tickets: [ticket, ...prev.tickets],
       }));
 
+      recordChainEvent(
+        'TICKET_ISSUED',
+        `Ticket ${ticketCode} · ${route.originName} → ${route.destinationName}`,
+        `${ticketCode}|PHP${route.farePhp * params.passengers}`
+      );
+
       pushToast({
         title: `Ticket ${ticketCode} saved`,
-        description: `Verified digital stamp created (prototype mode — no real fees).`,
+        description: `Verified SHA-256 digital stamp appended to your travel chain.`,
         variant: 'success',
       });
       return ticket;
     },
-    [state.availableRoutes, state.profile.walletAddress, state.profile.name, pushToast]
+    [state.availableRoutes, state.profile.walletAddress, state.profile.name, pushToast, recordChainEvent]
   );
 
   const saveScannedTicketAndTrip = useCallback(
@@ -727,13 +829,19 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : prev.destinations,
       }));
 
+      recordChainEvent(
+        'TICKET_SCANNED',
+        `Scanned ticket ${params.ticketCode} · ${params.originName} → ${params.destinationName}`,
+        `${params.ticketCode}|PHP${params.farePhp}`
+      );
+
       pushToast({
         title: `Official ticket saved: ${params.originName} → ${params.destinationName}`,
-        description: 'Added to My Tickets & My Trips with a tamper-proof digital stamp.',
+        description: 'Added to My Tickets & My Trips with a SHA-256 tamper-proof stamp.',
         variant: 'success',
       });
     },
-    [state.profile.walletAddress, state.profile.name, pushToast]
+    [state.profile.walletAddress, state.profile.name, pushToast, recordChainEvent]
   );
 
   const confirmPendingTicket = useCallback(
@@ -813,6 +921,12 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       });
 
+      recordChainEvent(
+        'TICKET_BOARDED',
+        `Boarded ${ticket.ticketCode} · ${ticket.originName} → ${ticket.destinationName}`,
+        `${ticket.ticketCode}|BOARDED`
+      );
+
       pushToast({
         title: `Ticket ${ticket.ticketCode} validated & boarded`,
         description: alsoLogJourney
@@ -821,11 +935,12 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         variant: 'success',
       });
     },
-    [state.tickets, state.availableRoutes, pushToast]
+    [state.tickets, state.availableRoutes, pushToast, recordChainEvent]
   );
 
   const requestRefundTicket = useCallback(
     (ticketId: string) => {
+      const target = state.tickets.find((t) => t.id === ticketId);
       setState((prev) => ({
         ...prev,
         tickets: prev.tickets.map((t) =>
@@ -834,13 +949,20 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             : t
         ),
       }));
+      if (target) {
+        recordChainEvent(
+          'TICKET_REFUNDED',
+          `Refunded ${target.ticketCode} · ${target.originName} → ${target.destinationName}`,
+          `${target.ticketCode}|REFUNDED`
+        );
+      }
       pushToast({
-        title: 'Ticket refund simulated',
+        title: 'Ticket refund recorded',
         description: 'Fare excluded from active spending analytics.',
         variant: 'info',
       });
     },
-    [pushToast]
+    [state.tickets, pushToast, recordChainEvent]
   );
 
   const addFriendByHandle = useCallback(
@@ -980,6 +1102,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateSettings,
         updateProfile,
         toggleWalletConnection,
+        connectMetaMaskPolygon,
         resetDemoData,
         confirmVisit,
         toggleWishlist,
