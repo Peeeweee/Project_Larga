@@ -34,7 +34,7 @@ import {
   formatShortDate,
   TRANSPORT_MODE_META,
 } from '../utils/format';
-import { FAMOUS_CARRIERS_BY_MODE } from '../data/carriers';
+import { getCarriersForOrigin } from '../data/carriers';
 
 interface JourneyFormState {
   originId: string;
@@ -231,6 +231,11 @@ export const JourneysPage: React.FC = () => {
 
   const currency = state.settings.currency;
   const hasFilters = Boolean(search || modeFilter !== 'all' || dateFrom || dateTo);
+  const selectedOriginDest = state.destinations.find((d) => d.id === form.originId) || null;
+  const matchedCarriers = useMemo(
+    () => getCarriersForOrigin(form.mode, selectedOriginDest),
+    [form.mode, selectedOriginDest]
+  );
 
   return (
     <div className="space-y-6">
@@ -657,7 +662,17 @@ export const JourneysPage: React.FC = () => {
                 <LargaSelect
                   searchable
                   value={form.originId}
-                  onChange={(val) => setForm((f) => ({ ...f, originId: val }))}
+                  onChange={(val) =>
+                    setForm((f) => {
+                      const nextOrigin = state.destinations.find((d) => d.id === val) || null;
+                      const nextCarriers = getCarriersForOrigin(f.mode, nextOrigin);
+                      return {
+                        ...f,
+                        originId: val,
+                        operator: nextCarriers[0]?.name || f.operator,
+                      };
+                    })
+                  }
                   options={state.destinations.map((d) => ({
                     value: d.id,
                     label: d.name,
@@ -702,12 +717,11 @@ export const JourneysPage: React.FC = () => {
                     type="button"
                     onClick={() =>
                       setForm((f) => {
-                        const nextList = FAMOUS_CARRIERS_BY_MODE[m] || [];
-                        const inNextList = nextList.some((c) => c.name === f.operator);
+                        const nextList = getCarriersForOrigin(m, selectedOriginDest);
                         return {
                           ...f,
                           mode: m,
-                          operator: inNextList ? f.operator : nextList[0]?.name || f.operator,
+                          operator: nextList[0]?.name || f.operator,
                         };
                       })
                     }
@@ -731,14 +745,13 @@ export const JourneysPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-6 space-y-2">
               <label className="block font-bold text-[var(--text-secondary)]">
-                Operator / Carrier ({TRANSPORT_MODE_META[form.mode].shortLabel})
+                Operator / Carrier ({TRANSPORT_MODE_META[form.mode].shortLabel}
+                {selectedOriginDest ? ` · ${selectedOriginDest.islandGroup || selectedOriginDest.country}` : ''})
               </label>
               <LargaSelect
                 searchable
                 value={
-                  (FAMOUS_CARRIERS_BY_MODE[form.mode] || []).some(
-                    (c) => c.name === form.operator
-                  )
+                  matchedCarriers.some((c) => c.name === form.operator)
                     ? form.operator
                     : '__custom__'
                 }
@@ -750,10 +763,10 @@ export const JourneysPage: React.FC = () => {
                   }
                 }}
                 options={[
-                  ...(FAMOUS_CARRIERS_BY_MODE[form.mode] || []).map((c) => ({
+                  ...matchedCarriers.map((c) => ({
                     value: c.name,
                     label: c.name,
-                    badge: c.region === 'PH' ? 'Local PH' : 'Intl',
+                    badge: c.badge,
                     icon: <ModeIcon mode={form.mode} className="w-3.5 h-3.5" />,
                   })),
                   {
@@ -763,9 +776,7 @@ export const JourneysPage: React.FC = () => {
                   },
                 ]}
               />
-              {!(FAMOUS_CARRIERS_BY_MODE[form.mode] || []).some(
-                (c) => c.name === form.operator
-              ) && (
+              {!matchedCarriers.some((c) => c.name === form.operator) && (
                 <input
                   type="text"
                   value={form.operator}
