@@ -9,11 +9,13 @@ import {
   Shield,
   MapPin,
   Trash2,
+  ArrowUpRight,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { TransportMode } from '../types/larga';
-import { TravelMap, type MapZoomPreset } from '../components/map/TravelMap';
+import { TravelMap } from '../components/map/TravelMap';
 import {
+  EmptyState,
   LargaSelect,
   Modal,
   ModeIcon,
@@ -42,8 +44,9 @@ export const FriendsPage: React.FC = () => {
   const activeFriends = state.friends.filter((f) => f.status === 'friend');
   const pendingRequests = state.friends.filter((f) => f.status === 'pending_incoming');
 
+  const [mainTab, setMainTab] = useState<'compare' | 'trips' | 'feed'>('compare');
   const [selectedFriendId, setSelectedFriendId] = useState<string>(activeFriends[0]?.id || '');
-  const [mapZoom, setMapZoom] = useState<MapZoomPreset>('national');
+  const [diffView, setDiffView] = useState<'common' | 'onlyMe' | 'onlyFriend' | 'map'>('common');
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newFriendName, setNewFriendName] = useState('');
@@ -103,39 +106,52 @@ export const FriendsPage: React.FC = () => {
     setTripTitle('');
     setTripNotes('');
     setTripModalOpen(false);
+    setMainTab('trips');
   };
 
   const friendFirstName = selectedFriend ? selectedFriend.name.split(' ')[0] : '';
 
+  const activeDiffList =
+    comparison && diffView !== 'map'
+      ? diffView === 'common'
+        ? comparison.common
+        : diffView === 'onlyMe'
+        ? comparison.onlyMe
+        : comparison.onlyFriend
+      : [];
+
   return (
     <div className="space-y-6">
-      {/* 1. Editorial Header */}
+      {/* 1. Clean Single-Row Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-            <span className="ink-highlight">Friends &amp; Social Travel</span>
+            <span className="ink-highlight">Friends</span>
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Compare travel footprints, see where friends have been, and plan shared rides together.
+            Compare places, plan shared rides, and follow friends&apos; travel updates.
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <PillToggle
+            size="sm"
+            value={mainTab}
+            onChange={setMainTab}
+            options={[
+              { value: 'compare', label: 'Compare' },
+              { value: 'trips', label: `Shared Trips (${state.sharedTrips.length})` },
+              { value: 'feed', label: 'Activity' },
+            ]}
+          />
           <button
             type="button"
             onClick={() => setActivePage('settings')}
-            className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="larga-btn-secondary p-2 rounded-full cursor-pointer"
+            title="Privacy settings"
+            aria-label="Privacy settings"
           >
-            <Shield className="w-3.5 h-3.5" />
-            Privacy
-          </button>
-          <button
-            type="button"
-            onClick={() => setTripModalOpen(true)}
-            className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Shared Trip
+            <Shield className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -148,389 +164,328 @@ export const FriendsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Privacy Notice if paused */}
-      {!state.settings.privacy.shareMapWithFriends && (
-        <div className="larga-elevated rounded-2xl px-4 py-3 text-xs flex items-center justify-between gap-2">
-          <span className="flex items-center gap-2 text-[var(--text-secondary)]">
-            <Lock className="w-4 h-4 text-[var(--text-primary)]" />
-            Your travel map sharing is currently paused in Privacy Settings.
-          </span>
-          <button
-            type="button"
-            onClick={() => setActivePage('settings')}
-            className="underline font-bold text-[var(--text-primary)] cursor-pointer"
-          >
-            Adjust
-          </button>
-        </div>
-      )}
-
-      {/* Incoming Requests Strip */}
+      {/* Pending Friend Requests (compact inline strip when present) */}
       {pendingRequests.length > 0 && (
-        <div className="larga-surface rounded-3xl p-4 space-y-2.5">
-          <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Incoming Friend Requests ({pendingRequests.length})
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {pendingRequests.map((req) => (
-              <div
-                key={req.id}
-                className="larga-elevated rounded-2xl p-3 flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[var(--bg-surface)] border-2 border-[var(--border-strong)] flex items-center justify-center text-xs font-extrabold shrink-0">
-                    {req.avatarInitials}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[var(--text-primary)] truncate">
-                      {req.name}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] truncate">
-                      {req.username} · {req.location}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => acceptFriendRequest(req.id)}
-                    className="larga-btn-primary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" /> Accept
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeFriend(req.id)}
-                    className="larga-btn-secondary p-1.5 rounded-full cursor-pointer"
-                    title="Decline"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+        <div className="larga-surface rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {pendingRequests.map((req) => (
+            <div key={req.id} className="flex items-center justify-between gap-3 w-full">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-full bg-[var(--bg-elevated)] border-[1.5px] border-[var(--border-strong)] flex items-center justify-center text-xs font-extrabold shrink-0">
+                  {req.avatarInitials}
+                </span>
+                <div className="text-xs truncate">
+                  <strong className="text-[var(--text-primary)]">{req.name}</strong>{' '}
+                  <span className="text-[var(--text-secondary)]">wants to connect on Larga</span>
                 </div>
               </div>
-            ))}
-          </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => acceptFriendRequest(req.id)}
+                  className="larga-btn-primary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Check className="w-3 h-3" /> Accept
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeFriend(req.id)}
+                  className="larga-btn-secondary p-1.5 rounded-full cursor-pointer"
+                  title="Decline"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* 2. Horizontal Friend Avatar Selector Bar */}
-      <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-        {activeFriends.map((f) => {
-          const active = f.id === selectedFriend?.id;
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setSelectedFriendId(f.id)}
-              className={`shrink-0 flex items-center gap-2.5 pl-2 pr-4 py-2 rounded-full border-[1.5px] transition-all cursor-pointer ${
-                active
-                  ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)] shadow-[2px_3px_0px_var(--border-hairline)]'
-                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <span
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold border ${
-                  active
-                    ? 'bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] border-transparent'
-                    : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-strong)]'
-                }`}
-              >
-                {f.avatarInitials}
-              </span>
-              <div className="text-left">
-                <div className="text-xs font-bold leading-tight">{f.name}</div>
-                <div className={`text-[10px] ${active ? 'opacity-75' : 'text-[var(--text-muted)]'}`}>
-                  {f.visitedDestinationIds.length} places · {f.location}
+      {/* TAB 1: FOCUSED COMPARE STUDIO */}
+      {mainTab === 'compare' && (
+        <div className="space-y-5">
+          {/* Compact Friend Picker Strip */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {activeFriends.map((f) => {
+              const active = f.id === selectedFriend?.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setSelectedFriendId(f.id)}
+                  className={`shrink-0 inline-flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full border-[1.5px] transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)] shadow-[1.5px_2px_0px_var(--border-hairline)]'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-extrabold ${
+                      active
+                        ? 'bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)]'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                    }`}
+                  >
+                    {f.avatarInitials}
+                  </span>
+                  <span className="text-xs font-bold">{f.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedFriend && comparison ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              {/* LEFT (5 cols): Inverted Black Match Card */}
+              <div className="lg:col-span-5 rounded-3xl p-6 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex flex-col justify-between gap-5">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-widest opacity-75">
+                      Travel Match
+                    </span>
+                    <span className="text-xs font-mono-code opacity-75">
+                      {selectedFriend.username}
+                    </span>
+                  </div>
+
+                  <div className="flex items-baseline gap-3">
+                    <span className="font-mono-code text-5xl font-bold">
+                      {comparison.matchPct}%
+                    </span>
+                    <span className="text-xs opacity-80">
+                      {comparison.common.length} shared stops
+                    </span>
+                  </div>
+
+                  <div>
+                    <h2 className="font-sketch text-3xl font-bold leading-tight">
+                      You × {selectedFriend.name}
+                    </h2>
+                    <p className="text-xs opacity-80 mt-1 leading-relaxed">{selectedFriend.bio}</p>
+                  </div>
+
+                  {selectedFriend.shareSettings.showStats ? (
+                    <div className="space-y-2.5 pt-2 text-xs">
+                      <div className="flex items-center justify-between py-2 border-b border-current/20">
+                        <span className="opacity-75">Trips Logged</span>
+                        <span className="font-mono-code font-bold">
+                          You {metrics.totalJourneys} · {friendFirstName} {selectedFriend.totalJourneys}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-2 border-b border-current/20">
+                        <span className="opacity-75">Total Distance</span>
+                        <span className="font-mono-code font-bold">
+                          {formatDistance(selectedFriend.totalDistanceKm)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-2">
+                        <span className="opacity-75">Favorite Ride</span>
+                        <span className="font-bold inline-flex items-center gap-1.5">
+                          <ModeIcon mode={selectedFriend.favoriteMode} className="w-3.5 h-3.5" />
+                          {TRANSPORT_MODE_META[selectedFriend.favoriteMode].label}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-current/25 p-3.5 text-xs flex items-center gap-2 opacity-85">
+                      <Lock className="w-4 h-4 shrink-0" />
+                      {selectedFriend.name} keeps trip stats private.
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-4 border-t border-current/20 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTripModalOpen(true)}
+                    className="px-4 py-2 rounded-full text-xs font-bold bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Plan Together
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeFriend(selectedFriend.id)}
+                    className="p-2 rounded-full border border-current/30 hover:bg-current/10 cursor-pointer opacity-75 hover:opacity-100"
+                    title="Remove friend"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setAddModalOpen(true)}
-          className="shrink-0 inline-flex items-center gap-1.5 px-4 py-3 rounded-full border-[1.5px] border-dashed border-[var(--border-strong)] text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
-        >
-          <UserPlus className="w-3.5 h-3.5" /> Add
-        </button>
-      </div>
 
-      {/* 3. Hero Comparison Pair: Inverted Travel Match Card (5 cols) + Shared Map (7 cols) */}
-      {selectedFriend && comparison ? (
-        <>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Inverted Black "Travel Match" Head-to-Head Card */}
-            <div className="lg:col-span-5 rounded-3xl p-6 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex flex-col justify-between gap-5">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-widest opacity-75">
-                    Travel Match
-                  </span>
-                  <div className="flex items-center -space-x-2">
-                    <span className="w-8 h-8 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-xs font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]">
-                      {state.profile.avatarInitials}
-                    </span>
-                    <span className="w-8 h-8 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-xs font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]">
-                      {selectedFriend.avatarInitials}
-                    </span>
+              {/* RIGHT (7 cols): Tabbed Places Diff + Optional Map View */}
+              <div className="lg:col-span-7 larga-surface rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border-hairline)]">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {(
+                      [
+                        { id: 'common', label: `Both (${comparison.common.length})` },
+                        { id: 'onlyMe', label: `Only You (${comparison.onlyMe.length})` },
+                        {
+                          id: 'onlyFriend',
+                          label: `Only ${friendFirstName} (${comparison.onlyFriend.length})`,
+                        },
+                        { id: 'map', label: 'Map View' },
+                      ] as const
+                    ).map((t) => {
+                      const active = diffView === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setDiffView(t.id)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-bold border-[1.5px] transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div className="flex items-baseline gap-3">
-                  <span className="font-mono-code text-5xl font-bold tracking-tight">
-                    {comparison.matchPct}%
-                  </span>
-                  <span className="text-xs opacity-80">
-                    overlap · {comparison.common.length} shared places
-                  </span>
-                </div>
-
-                <div>
-                  <h2 className="font-sketch text-3xl font-bold leading-tight">
-                    You × {selectedFriend.name}
-                  </h2>
-                  <p className="text-xs opacity-80 mt-1 leading-relaxed">{selectedFriend.bio}</p>
-                </div>
-
-                {/* Head-to-Head Stats (Respecting Privacy) */}
-                {selectedFriend.shareSettings.showStats ? (
-                  <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-                    <div className="rounded-2xl border border-current/20 p-3">
-                      <div className="text-[10px] uppercase opacity-70">Trips</div>
-                      <div className="font-mono-code font-bold text-sm mt-0.5">
-                        {metrics.totalJourneys} / {selectedFriend.totalJourneys}
-                      </div>
+                {diffView === 'map' ? (
+                  selectedFriend.shareSettings.showMap ? (
+                    <TravelMap
+                      destinations={state.destinations}
+                      theme={state.settings.theme}
+                      zoomPreset="national"
+                      showRoutes={false}
+                      heightClass="h-[340px]"
+                      friendVisitedIds={selectedFriend.visitedDestinationIds}
+                      friendName={friendFirstName}
+                    />
+                  ) : (
+                    <div className="larga-elevated rounded-2xl p-12 text-center text-xs text-[var(--text-secondary)]">
+                      <Lock className="w-5 h-5 mx-auto mb-2 text-[var(--text-muted)]" />
+                      {selectedFriend.name} has disabled shared map visibility.
                     </div>
-                    <div className="rounded-2xl border border-current/20 p-3">
-                      <div className="text-[10px] uppercase opacity-70">Distance</div>
-                      <div className="font-mono-code font-bold text-sm mt-0.5 truncate">
-                        {Math.round(selectedFriend.totalDistanceKm).toLocaleString()} km
-                      </div>
-                    </div>
-                    <div className="rounded-2xl border border-current/20 p-3">
-                      <div className="text-[10px] uppercase opacity-70">Top Mode</div>
-                      <div className="font-bold text-sm mt-0.5 inline-flex items-center gap-1">
-                        <ModeIcon mode={selectedFriend.favoriteMode} className="w-3.5 h-3.5" />
-                        {TRANSPORT_MODE_META[selectedFriend.favoriteMode].shortLabel}
-                      </div>
-                    </div>
+                  )
+                ) : activeDiffList.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-[var(--text-muted)]">
+                    No places in this category yet.
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-current/25 p-3.5 text-xs flex items-center gap-2 opacity-85">
-                    <Lock className="w-4 h-4 shrink-0" />
-                    {selectedFriend.name} keeps detailed travel statistics private.
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1 content-start">
+                    {activeDiffList.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => focusDestinationOnMap(d.id)}
+                        className="larga-elevated rounded-2xl p-3.5 text-left hover:border-[var(--border-strong)] transition-colors flex items-center justify-between gap-2 cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-8 h-8 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+                            <MapPin className="w-3.5 h-3.5" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                              {d.name}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-muted)] truncate">
+                              {d.province}, {d.country}
+                            </div>
+                          </div>
+                        </div>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] shrink-0" />
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
-
-              <div className="pt-4 border-t border-current/20 flex items-center justify-between gap-2">
+            </div>
+          ) : (
+            <EmptyState
+              icon={<UserPlus className="w-5 h-5" />}
+              title="No friends connected yet"
+              description="Add a friend to compare your travel footprints and plan shared trips."
+              action={
                 <button
                   type="button"
-                  onClick={() => setTripModalOpen(true)}
-                  className="px-4 py-2 rounded-full text-xs font-bold bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => setAddModalOpen(true)}
+                  className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Plan Trip Together
+                  Add Friend
                 </button>
-                <button
-                  type="button"
-                  onClick={() => removeFriend(selectedFriend.id)}
-                  className="px-3 py-2 rounded-full text-xs font-bold border border-current/30 hover:bg-current/10 inline-flex items-center gap-1 cursor-pointer opacity-80 hover:opacity-100"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Remove
-                </button>
-              </div>
-            </div>
-
-            {/* Shared Exploration Map Card */}
-            <div className="lg:col-span-7 larga-surface rounded-3xl p-5 flex flex-col justify-between gap-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
-                    Shared Travel Map
-                  </h2>
-                  <div className="flex items-center gap-3 text-[11px] font-semibold text-[var(--text-secondary)] mt-0.5 flex-wrap">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Both (
-                      {comparison.common.length})
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-full bg-sky-500" /> Only You (
-                      {comparison.onlyMe.length})
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2.5 h-2.5 rounded-full bg-violet-500" /> Only{' '}
-                      {friendFirstName} ({comparison.onlyFriend.length})
-                    </span>
-                  </div>
-                </div>
-                <PillToggle
-                  size="sm"
-                  value={mapZoom}
-                  onChange={setMapZoom}
-                  options={[
-                    { value: 'national', label: 'PH' },
-                    { value: 'global', label: 'World' },
-                  ]}
-                />
-              </div>
-
-              {selectedFriend.shareSettings.showMap ? (
-                <div className="flex-1 min-h-[300px]">
-                  <TravelMap
-                    destinations={state.destinations}
-                    theme={state.settings.theme}
-                    zoomPreset={mapZoom}
-                    showRoutes={false}
-                    heightClass="h-[310px]"
-                    friendVisitedIds={selectedFriend.visitedDestinationIds}
-                    friendName={friendFirstName}
-                  />
-                </div>
-              ) : (
-                <div className="larga-elevated rounded-2xl p-12 text-center text-xs text-[var(--text-secondary)]">
-                  <Lock className="w-5 h-5 mx-auto mb-2 text-[var(--text-muted)]" />
-                  {selectedFriend.name} has disabled shared map visibility.
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 4. 3-Column Destination Comparison Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="larga-surface rounded-3xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[var(--text-primary)]">Both Visited</span>
-                <span className="font-mono-code font-bold px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
-                  {comparison.common.length}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {comparison.common.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => focusDestinationOnMap(d.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] text-[11px] font-semibold cursor-pointer"
-                  >
-                    <MapPin className="w-3 h-3" /> {d.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="larga-surface rounded-3xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[var(--text-primary)]">Only You</span>
-                <span className="font-mono-code font-bold px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
-                  {comparison.onlyMe.length}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {comparison.onlyMe.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => focusDestinationOnMap(d.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] text-[11px] font-semibold cursor-pointer"
-                  >
-                    <MapPin className="w-3 h-3" /> {d.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="larga-surface rounded-3xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[var(--text-primary)]">
-                  Only {friendFirstName}
-                </span>
-                <span className="font-mono-code font-bold px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
-                  {comparison.onlyFriend.length}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {comparison.onlyFriend.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => focusDestinationOnMap(d.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] text-[11px] font-semibold cursor-pointer"
-                  >
-                    <MapPin className="w-3 h-3" /> {d.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="larga-surface rounded-3xl p-10 text-center text-xs text-[var(--text-secondary)]">
-          Add a friend to compare your travel footprints and plan shared trips.
+              }
+            />
+          )}
         </div>
       )}
 
-      {/* 5. Bottom Row: Shared Trips (6 cols) + Friend Activity Timeline (6 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-6 larga-surface rounded-3xl p-5 space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
-              <span className="ink-highlight">Shared Trips</span>
-            </h2>
+      {/* TAB 2: SHARED TRIPS */}
+      {mainTab === 'trips' && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setTripModalOpen(true)}
-              className="text-xs font-bold underline cursor-pointer"
+              className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              + Plan Trip
+              <Plus className="w-3.5 h-3.5" /> Plan Shared Trip
             </button>
           </div>
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {state.sharedTrips.map((st) => (
-              <div key={st.id} className="larga-elevated rounded-2xl p-4 space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-sm text-[var(--text-primary)]">{st.title}</span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] font-bold text-[11px]">
-                    <ModeIcon mode={st.mode} className="w-3 h-3" />
-                    {TRANSPORT_MODE_META[st.mode].shortLabel}
-                  </span>
+              <div
+                key={st.id}
+                className="larga-surface rounded-3xl p-5 flex flex-col justify-between gap-3 text-xs"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+                      {st.title}
+                    </h3>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-bold text-[11px] shrink-0">
+                      <ModeIcon mode={st.mode} className="w-3 h-3" />
+                      {TRANSPORT_MODE_META[st.mode].shortLabel}
+                    </span>
+                  </div>
+                  <div className="text-[var(--text-secondary)] flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5" /> {formatShortDate(st.date)}
+                    </span>
+                    <span>·</span>
+                    <span>{st.destinationName}</span>
+                  </div>
+                  {st.notes && <p className="text-[var(--text-muted)]">{st.notes}</p>}
                 </div>
-                <div className="text-[var(--text-secondary)] flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="w-3 h-3" /> {formatShortDate(st.date)}
-                  </span>
-                  <span>·</span>
-                  <span>{st.destinationName}</span>
-                  <span>·</span>
-                  <span className="font-mono-code font-bold text-[var(--text-primary)]">
+                <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between">
+                  <span className="text-[var(--text-muted)]">Created by {st.createdBy}</span>
+                  <span className="font-mono-code text-base font-bold text-[var(--text-primary)]">
                     Est. {formatMoney(st.estimatedCostPhp, state.settings.currency)}
                   </span>
                 </div>
-                {st.notes && <p className="text-[11px] text-[var(--text-muted)]">{st.notes}</p>}
               </div>
             ))}
           </div>
         </div>
+      )}
 
-        <div className="lg:col-span-6 larga-surface rounded-3xl p-5 space-y-3.5">
-          <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
-            <span className="ink-highlight">Friend Activity</span>
-          </h2>
-          <div className="relative pl-5 space-y-4 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[1.5px] before:bg-[var(--border-hairline)]">
+      {/* TAB 3: FRIEND ACTIVITY FEED */}
+      {mainTab === 'feed' && (
+        <div className="larga-surface rounded-3xl p-6">
+          <div className="relative pl-6 space-y-5 before:content-[''] before:absolute before:left-[8px] before:top-2 before:bottom-2 before:w-[1.5px] before:bg-[var(--border-hairline)]">
             {activeFriends.flatMap((f) =>
               f.shareSettings.showRecentActivity
                 ? f.recentActivity.map((act) => (
                     <div
                       key={act.id}
-                      className="relative flex items-start justify-between gap-3 text-xs"
+                      className="relative flex items-center justify-between gap-4 text-xs"
                     >
-                      <span className="absolute -left-5 top-1 w-3.5 h-3.5 rounded-full border-2 border-[var(--border-strong)] bg-[var(--bg-surface)]" />
-                      <div>
-                        <span className="font-bold text-[var(--text-primary)]">{f.name}</span>{' '}
-                        <span className="text-[var(--text-secondary)]">{act.text}</span>
+                      <span className="absolute -left-6 top-1 w-4 h-4 rounded-full border-2 border-[var(--border-strong)] bg-[var(--bg-surface)]" />
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-8 h-8 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-strong)] flex items-center justify-center text-[11px] font-extrabold shrink-0">
+                          {f.avatarInitials}
+                        </span>
+                        <div className="min-w-0">
+                          <span className="font-bold text-[var(--text-primary)]">{f.name}</span>{' '}
+                          <span className="text-[var(--text-secondary)]">{act.text}</span>
+                        </div>
                       </div>
-                      <span className="text-[11px] font-mono-code text-[var(--text-muted)] shrink-0">
+                      <span className="font-mono-code text-[11px] text-[var(--text-muted)] shrink-0">
                         {formatShortDate(act.date)}
                       </span>
                     </div>
@@ -539,7 +494,7 @@ export const FriendsPage: React.FC = () => {
             )}
           </div>
         </div>
-      </div>
+      )}
 
       {/* Add Friend Modal */}
       <Modal
@@ -600,7 +555,7 @@ export const FriendsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Create Shared Trip Modal (Branded LargaSelect dropdowns) */}
+      {/* Plan Shared Trip Modal */}
       <Modal
         open={tripModalOpen}
         onClose={() => setTripModalOpen(false)}
