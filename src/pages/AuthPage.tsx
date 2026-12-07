@@ -97,7 +97,7 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
 
   return (
     <div
-      className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col"
+      className="min-h-screen w-full overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col"
       style={{
         backgroundImage:
           'radial-gradient(color-mix(in srgb, var(--text-primary) 9%, transparent) 1px, transparent 1px)',
@@ -133,20 +133,20 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
         </div>
       </header>
 
-      {/* Main Passport-Cover Auth Spread */}
-      <main className="flex-1 flex items-start sm:items-center justify-center p-3 sm:p-8">
-        <div className="w-full max-w-5xl larga-surface rounded-3xl relative overflow-hidden p-4 sm:p-8">
-          {/* Double Hairline Passport Border + Corner Registration Crop Marks */}
-          <div className="pointer-events-none absolute inset-3 rounded-2xl border border-[var(--border-hairline)]" />
-          <div className="pointer-events-none absolute top-5 left-5 w-4 h-4 border-t-2 border-l-2 border-[var(--border-strong)] opacity-55" />
-          <div className="pointer-events-none absolute top-5 right-5 w-4 h-4 border-t-2 border-r-2 border-[var(--border-strong)] opacity-55" />
-          <div className="pointer-events-none absolute bottom-5 left-5 w-4 h-4 border-b-2 border-l-2 border-[var(--border-strong)] opacity-55" />
-          <div className="pointer-events-none absolute bottom-5 right-5 w-4 h-4 border-b-2 border-r-2 border-[var(--border-strong)] opacity-55" />
+      {/* Main Passport-Cover Auth Spread (Mobile-First Compact + Desktop 2-Col Spread) */}
+      <main className="flex-1 flex items-start lg:items-center justify-center px-3 py-4 sm:p-6 lg:p-8">
+        <div className="w-full max-w-md lg:max-w-5xl larga-surface rounded-3xl relative overflow-hidden p-5 sm:p-6 lg:p-8">
+          {/* Double Hairline Passport Border + Corner Crop Marks (Desktop Spread) */}
+          <div className="pointer-events-none hidden lg:block absolute inset-3 rounded-2xl border border-[var(--border-hairline)]" />
+          <div className="pointer-events-none hidden lg:block absolute top-5 left-5 w-4 h-4 border-t-2 border-l-2 border-[var(--border-strong)] opacity-55" />
+          <div className="pointer-events-none hidden lg:block absolute top-5 right-5 w-4 h-4 border-t-2 border-r-2 border-[var(--border-strong)] opacity-55" />
+          <div className="pointer-events-none hidden lg:block absolute bottom-5 left-5 w-4 h-4 border-b-2 border-l-2 border-[var(--border-strong)] opacity-55" />
+          <div className="pointer-events-none hidden lg:block absolute bottom-5 right-5 w-4 h-4 border-b-2 border-r-2 border-[var(--border-strong)] opacity-55" />
 
-          {/* Subtle Radial Sunburst Ink Lines */}
+          {/* Subtle Radial Sunburst Ink Lines (Desktop) */}
           <svg
             viewBox="0 0 600 400"
-            className="pointer-events-none absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-[0.04]"
+            className="pointer-events-none hidden lg:block absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-[0.04]"
             fill="none"
           >
             <g stroke="currentColor" strokeWidth="1" strokeDasharray="4 6">
@@ -159,9 +159,40 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
             </g>
           </svg>
 
-          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-0 items-stretch">
-            {/* LEFT (5 cols): Ornate Larga! Passport Cover Emblem + Saved Device Accounts */}
-            <div className="lg:col-span-5 pb-6 lg:pb-0 border-b-2 lg:border-b-0 lg:pr-7 lg:border-r-2 border-dashed border-[var(--border-hairline)] flex flex-col justify-between gap-4 sm:gap-6">
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-0 items-stretch">
+            {/* MOBILE-ONLY COMPACT PASSPORT STRIP (Zero stretching on phones!) */}
+            {accounts.length > 0 && (
+              <div className="lg:hidden space-y-2 pb-4 border-b border-dashed border-[var(--border-hairline)]">
+                <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+                  <span>Quick Sign-In (Saved Passports)</span>
+                  <span className="font-mono-code text-[10px] text-[var(--text-muted)]">
+                    {accounts.length}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {accounts.map((acct) => (
+                    <button
+                      key={acct.id}
+                      type="button"
+                      onClick={() => switchAccount(acct.id)}
+                      className="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] text-xs font-bold cursor-pointer"
+                    >
+                      <span className="w-6 h-6 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] flex items-center justify-center text-[10px] font-bold overflow-hidden">
+                        {acct.avatarUrl ? (
+                          <img src={acct.avatarUrl} alt={acct.name} className="w-full h-full object-cover" />
+                        ) : (
+                          acct.avatarInitials
+                        )}
+                      </span>
+                      <span className="max-w-[120px] truncate">{acct.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* LEFT (5 cols, Desktop Only): Ornate Larga! Passport Cover Emblem + Saved Device Accounts */}
+            <div className="hidden lg:flex lg:col-span-5 lg:pr-7 lg:border-r-2 border-dashed border-[var(--border-hairline)] flex-col justify-between gap-6">
               {/* Top Mini Corner Stamps */}
               <div className="hidden sm:flex items-start justify-between gap-2">
                 <div className="w-16 h-16 rounded-full border-[1.5px] border-dashed border-[var(--border-strong)]/55 flex flex-col items-center justify-center text-[8px] font-mono-code font-bold uppercase tracking-wider text-[var(--text-secondary)] -rotate-12 bg-[var(--bg-surface)]">
