@@ -11,6 +11,7 @@ import {
   LogIn,
   Sparkles,
   AlertTriangle,
+  CheckCircle2,
   Bus,
   TramFront,
   TrainFront,
@@ -18,10 +19,21 @@ import {
   Plane,
   Compass,
   MapPin,
+  Mail,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode } from '../types/larga';
 import { LargaSelect, PillToggle } from '../components/ui/Primitives';
+
+/** Monochrome ink Google 'G' mark matching Larga's pure Black & White aesthetic */
+const GoogleGIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+    <path d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.24-.92 2.29-1.97 3v2.49h3.18c1.86-1.71 2.93-4.24 2.93-7.24 0-.4-.04-.79-.23-1.17z" />
+    <path d="M12.17 22c2.65 0 4.88-.88 6.51-2.38l-3.18-2.49c-.88.59-2 .94-3.33.94-2.56 0-4.73-1.73-5.51-4.05H3.38v2.56C5 19.79 8.33 22 12.17 22z" />
+    <path d="M6.66 14.02c-.2-.59-.31-1.22-.31-1.87s.11-1.28.31-1.87V7.72H3.38A9.85 9.85 0 0 0 2.33 12.15c0 1.6.38 3.11 1.05 4.43l3.28-2.56z" />
+    <path d="M12.17 6.23c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 3.29 14.82 2.3 12.17 2.3 8.33 2.3 5 4.51 3.38 7.72l3.28 2.56c.78-2.32 2.95-4.05 5.51-4.05z" />
+  </svg>
+);
 
 export const AuthPage: React.FC = () => {
   const {
@@ -30,10 +42,13 @@ export const AuthPage: React.FC = () => {
     authScreenMode,
     setTheme,
     loginWithCredentials,
+    loginWithGoogle,
+    requestPasswordReset,
     loginAsDemo,
     loginWithPolygonWallet,
     registerAccount,
     switchAccount,
+    isCloudEnabled,
   } = useLarga();
 
   const [mode, setMode] = useState<'login' | 'signup'>(authScreenMode);
@@ -54,22 +69,51 @@ export const AuthPage: React.FC = () => {
   const [includeSampleTrips, setIncludeSampleTrips] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
 
   const isDark = state.settings.theme === 'dark';
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     const res = await loginWithCredentials(identifier, password);
     setSubmitting(false);
     if (!res.ok) setError(res.error || 'Could not sign in.');
   };
 
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    const res = await loginWithGoogle();
+    setSubmitting(false);
+    if (!res.ok) setError(res.error || 'Could not start Google Sign-In.');
+  };
+
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    const res = await requestPasswordReset(resetEmail || identifier);
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(res.error || 'Could not send password reset email.');
+    } else {
+      setNotice(`Password reset link sent to ${(resetEmail || identifier).trim()}. Check your inbox.`);
+      setForgotOpen(false);
+    }
+  };
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     const res = await registerAccount({
       name,
@@ -82,11 +126,17 @@ export const AuthPage: React.FC = () => {
       includeSampleTrips,
     });
     setSubmitting(false);
-    if (!res.ok) setError(res.error || 'Could not create account.');
+    if (!res.ok) {
+      setError(res.error || 'Could not create account.');
+    } else if (res.needsEmailConfirmation) {
+      setNotice(`Verification link sent to ${email.trim()}. Confirm your email to activate your Cloud Passport.`);
+      setMode('login');
+    }
   };
 
   const handlePolygonSignIn = async () => {
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     const res = await loginWithPolygonWallet();
     setSubmitting(false);
@@ -284,6 +334,11 @@ export const AuthPage: React.FC = () => {
                                     DEMO
                                   </span>
                                 )}
+                                {acct.authProvider === 'google' && (
+                                  <span className="px-1.5 py-0.5 rounded-full text-[8px] font-mono-code bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                                    GOOGLE
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[10px] text-[var(--text-muted)] truncate">
                                 {acct.username} · {acct.homeCity}
@@ -320,8 +375,8 @@ export const AuthPage: React.FC = () => {
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-1">
                     {mode === 'login'
-                      ? 'Sign in with your email, @username, or Polygon wallet.'
-                      : 'Set up your personal Travel Passport, currency, and SHA-256 chain.'}
+                      ? 'Sign in with Google, email, @username, or Polygon wallet.'
+                      : 'Issue your cloud-synced Travel Passport, currency, and SHA-256 chain.'}
                   </p>
                 </div>
 
@@ -330,6 +385,8 @@ export const AuthPage: React.FC = () => {
                   onChange={(v) => {
                     setMode(v as 'login' | 'signup');
                     setError(null);
+                    setNotice(null);
+                    setForgotOpen(false);
                   }}
                   options={[
                     { value: 'login', label: 'Log In' },
@@ -342,6 +399,13 @@ export const AuthPage: React.FC = () => {
                 <div className="rounded-2xl border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-3 flex items-start gap-2.5 text-xs">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
                   <span className="text-[var(--text-primary)] font-medium">{error}</span>
+                </div>
+              )}
+
+              {notice && (
+                <div className="rounded-2xl border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-3 flex items-start gap-2.5 text-xs">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
+                  <span className="text-[var(--text-primary)] font-medium">{notice}</span>
                 </div>
               )}
 
@@ -362,13 +426,26 @@ export const AuthPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
-                      Password
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block font-bold text-[var(--text-secondary)]">
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        data-larga-logo-target="true"
+                        onClick={() => {
+                          setForgotOpen((v) => !v);
+                          if (!resetEmail && identifier.includes('@')) setResetEmail(identifier);
+                        }}
+                        className="text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-2 cursor-pointer"
+                      >
+                        {forgotOpen ? 'Cancel reset' : 'Forgot password?'}
+                      </button>
+                    </div>
                     <div className="relative">
                       <input
                         type={showPassword ? 'text' : 'password'}
-                        required
+                        required={!forgotOpen}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter your password"
@@ -386,6 +463,32 @@ export const AuthPage: React.FC = () => {
                     </div>
                   </div>
 
+                  {forgotOpen && (
+                    <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                      <div className="flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
+                        <Mail className="w-3.5 h-3.5" />
+                        Send Password Reset Link
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="email"
+                          value={resetEmail}
+                          onChange={(e) => setResetEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className="larga-input flex-1 px-3 py-2 rounded-xl"
+                        />
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={(e) => void handlePasswordReset(e)}
+                          className="larga-btn-primary px-4 py-2 rounded-full font-bold cursor-pointer shrink-0"
+                        >
+                          Send Link
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     disabled={submitting}
@@ -395,7 +498,7 @@ export const AuthPage: React.FC = () => {
                     {submitting ? 'Signing in...' : 'Log In to Larga'}
                   </button>
 
-                  <div className="relative py-1.5">
+                  <div className="relative py-1">
                     <div className="absolute inset-0 flex items-center">
                       <div className="w-full border-t border-[var(--border-hairline)]" />
                     </div>
@@ -405,6 +508,20 @@ export const AuthPage: React.FC = () => {
                       </span>
                     </div>
                   </div>
+
+                  {/* Primary Monochrome Google OAuth Button */}
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleGoogleSignIn()}
+                    className="larga-btn-secondary w-full py-2.5 px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <GoogleGIcon className="w-4 h-4" />
+                    <span>Continue with Google</span>
+                    <span className="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-mono-code bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                      {isCloudEnabled ? 'CLOUD SYNC' : 'SETUP REQUIRED'}
+                    </span>
+                  </button>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
@@ -560,6 +677,16 @@ export const AuthPage: React.FC = () => {
                   >
                     <UserPlus className="w-4 h-4" />
                     {submitting ? 'Creating Travel Pass...' : 'Create Account & Issue Travel Pass'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleGoogleSignIn()}
+                    className="larga-btn-secondary w-full py-2.5 px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <GoogleGIcon className="w-4 h-4" />
+                    <span>Sign Up instantly with Google</span>
                   </button>
                 </form>
               )}

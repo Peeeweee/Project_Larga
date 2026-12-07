@@ -2,6 +2,8 @@ import type { CurrencyCode, LargaState } from '../types/larga';
 import { createInitialState } from '../data/seedData';
 import { sha256Hex } from './blockchain';
 
+export type AuthProviderKind = 'google' | 'email' | 'wallet' | 'local';
+
 export interface LargaAccount {
   id: string;
   name: string;
@@ -12,6 +14,8 @@ export interface LargaAccount {
   avatarUrl?: string;
   passwordHash: string;
   walletAddress?: string;
+  authProvider?: AuthProviderKind;
+  supabaseUserId?: string;
   isDemo?: boolean;
   createdAt: string;
 }

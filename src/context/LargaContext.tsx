@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+} from 'react';
 import type {
   AchievementMetric,
   AppSettings,
@@ -26,6 +34,12 @@ import {
   mintSimulatedTicketProof,
 } from '../utils/blockchain';
 import { connectPolygonWallet } from '../utils/polygonClient';
+import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  loadOrProvisionCloudState,
+  pushCloudTravelerState,
+  type CloudSyncStatus,
+} from '../services/cloudSync';
 import {
   createDemoAccountRecord,
   createFreshStateForNewAccount,
@@ -163,6 +177,8 @@ interface LargaContextValue {
     identifier: string,
     password: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  requestPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
   loginAsDemo: () => void;
   loginWithPolygonWallet: () => Promise<{ ok: boolean; error?: string }>;
   registerAccount: (params: {
@@ -174,9 +190,13 @@ interface LargaContextValue {
     currency: CurrencyCode;
     monthlyBudgetPhp: number;
     includeSampleTrips: boolean;
-  }) => Promise<{ ok: boolean; error?: string }>;
+  }) => Promise<{ ok: boolean; error?: string; needsEmailConfirmation?: boolean }>;
   switchAccount: (accountId: string) => void;
   signOut: () => void;
+  isCloudEnabled: boolean;
+  syncStatus: CloudSyncStatus;
+  lastSyncedAt: string | null;
+  syncNow: () => Promise<void>;
   passportTransition: PassportTransitionState | null;
   startSwitchAccountTransition: (account: LargaAccount) => void;
   startSignOutTransition: () => void;
@@ -235,6 +255,12 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [pendingOpenLogTrip, setPendingOpenLogTrip] = useState(false);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const [passportTransition, setPassportTransition] = useState<PassportTransitionState | null>(null);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(
+    isSupabaseConfigured ? 'idle' : 'offline'
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const hydratingCloudRef = useRef(false);
+  const pendingCloudBootstrapRef = useRef<LargaState | null>(null);
 
   const inferNotificationCategory = (
     title: string,
@@ -299,6 +325,112 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!activeAccountId) return;
     saveStateForAccount(activeAccountId, state);
   }, [activeAccountId, state]);
+
+  // Listen to Supabase Auth session changes (Google OAuth redirects, email sign-in, token refresh)
+  useEffect(() => {
+    if (!supabase || !isSupabaseConfigured) return;
+    let cancelled = false;
+
+    const hydrateFromSupabaseUser = async (
+      user: import('@supabase/supabase-js').User,
+      announceSignIn: boolean
+    ) => {
+      try {
+        setSyncStatus('syncing');
+        const bootstrapState = pendingCloudBootstrapRef.current || undefined;
+        pendingCloudBootstrapRef.current = null;
+        const { account, state: cloudState, isFirstSignIn, syncedAt } =
+          await loadOrProvisionCloudState(user, bootstrapState);
+        if (cancelled) return;
+
+        hydratingCloudRef.current = true;
+        saveStateForAccount(account.id, cloudState);
+        setAccounts((prev) => {
+          const exists = prev.some((a) => a.id === account.id);
+          return exists
+            ? prev.map((a) => (a.id === account.id ? { ...a, ...account } : a))
+            : [account, ...prev];
+        });
+        setState(cloudState);
+        setActiveAccountId(account.id);
+        setSyncStatus('synced');
+        setLastSyncedAt(syncedAt || new Date().toISOString());
+
+        if (announceSignIn) {
+          setActivePage('dashboard');
+          pushToast({
+            title: isFirstSignIn
+              ? `Welcome to Larga, ${account.name}!`
+              : `Welcome back, ${account.name}`,
+            description:
+              account.authProvider === 'google'
+                ? 'Signed in with Google · Cloud Passport synced.'
+                : 'Signed in · Cloud Passport synced.',
+            variant: 'success',
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSyncStatus('error');
+          pushToast({
+            title: 'Cloud sync paused',
+            description:
+              err instanceof Error
+                ? err.message
+                : 'Could not reach Supabase right now. Working from local cache.',
+            variant: 'warning',
+          });
+        }
+      }
+    };
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!cancelled && data.session?.user) {
+        void hydrateFromSupabaseUser(data.session.user, false);
+      }
+    });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+      if (cancelled) return;
+      if (event === 'SIGNED_IN' && session?.user) {
+        void hydrateFromSupabaseUser(session.user, true);
+      } else if (event === 'SIGNED_OUT') {
+        setSyncStatus('idle');
+        setLastSyncedAt(null);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      subscription.subscription.unsubscribe();
+    };
+  }, [pushToast]);
+
+  // Debounced auto-sync to Supabase Postgres whenever a cloud-linked account's state changes
+  useEffect(() => {
+    if (!supabase || !isSupabaseConfigured) return;
+    if (!currentAccount?.supabaseUserId) return;
+    if (hydratingCloudRef.current) {
+      hydratingCloudRef.current = false;
+      return;
+    }
+
+    const userId = currentAccount.supabaseUserId;
+    const acctSnapshot = currentAccount;
+    setSyncStatus('syncing');
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const syncedAt = await pushCloudTravelerState(userId, acctSnapshot, state);
+        setSyncStatus('synced');
+        if (syncedAt) setLastSyncedAt(syncedAt);
+      } catch {
+        setSyncStatus('error');
+      }
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [currentAccount, state]);
 
   // Initialize real SHA-256 Genesis (+ demo blocks only if account has sample data)
   useEffect(() => {
@@ -1433,12 +1565,77 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [accounts, pushToast]);
 
+  const loginWithGoogle = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabase || !isSupabaseConfigured) {
+      return {
+        ok: false,
+        error:
+          'Supabase is not configured yet. Copy .env.example to .env.local and add your VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.',
+      };
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: getAuthRedirectUrl(),
+      },
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  }, []);
+
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<{ ok: boolean; error?: string }> => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        return { ok: false, error: 'Please enter a valid email address.' };
+      }
+      if (!supabase || !isSupabaseConfigured) {
+        return {
+          ok: false,
+          error:
+            'Email password reset requires Supabase Auth. Configure VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY in .env.local.',
+        };
+      }
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: getAuthRedirectUrl(),
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      pushToast({
+        title: 'Password reset email sent',
+        description: `Check ${cleanEmail} for your Larga password reset link.`,
+        variant: 'success',
+      });
+      return { ok: true };
+    },
+    [pushToast]
+  );
+
   const loginWithCredentials = useCallback(
     async (identifier: string, password: string): Promise<{ ok: boolean; error?: string }> => {
       const cleanId = identifier.trim().toLowerCase();
       if (!cleanId || !password) {
         return { ok: false, error: 'Please enter your email or @username and password.' };
       }
+
+      // Try real Supabase Email/Password sign-in first when configured (excluding local Demo)
+      if (supabase && isSupabaseConfigured && cleanId.includes('@') && cleanId !== 'paulo@larga.ph') {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanId,
+          password,
+        });
+        if (!error && data.user) {
+          return { ok: true };
+        }
+        const hasLocal = accounts.some((a) => a.email.toLowerCase() === cleanId);
+        if (!hasLocal && error) {
+          return { ok: false, error: error.message };
+        }
+      }
+
       const match = accounts.find(
         (a) =>
           a.email.toLowerCase() === cleanId ||
@@ -1448,7 +1645,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!match) {
         return {
           ok: false,
-          error: 'No account found with that email or username on this device.',
+          error: 'No account found with that email or username.',
         };
       }
 
@@ -1502,6 +1699,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         avatarInitials: shortTag.slice(0, 2).toUpperCase(),
         passwordHash: await hashPassword(address, `${shortTag}@polygon.larga.ph`),
         walletAddress: address,
+        authProvider: 'wallet',
         createdAt: new Date().toISOString(),
       };
       const freshState = createFreshStateForNewAccount({
@@ -1543,7 +1741,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       currency: CurrencyCode;
       monthlyBudgetPhp: number;
       includeSampleTrips: boolean;
-    }): Promise<{ ok: boolean; error?: string }> => {
+    }): Promise<{ ok: boolean; error?: string; needsEmailConfirmation?: boolean }> => {
       const cleanName = params.name.trim();
       const cleanEmail = params.email.trim().toLowerCase();
       const rawUser = params.username.trim().replace(/^@+/, '').toLowerCase();
@@ -1555,12 +1753,6 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (params.password.length < 6) {
         return { ok: false, error: 'Password must be at least 6 characters long.' };
       }
-      if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
-        return { ok: false, error: 'An account with this email already exists on this device.' };
-      }
-      if (accounts.some((a) => a.username.toLowerCase() === cleanUsername)) {
-        return { ok: false, error: `Username ${cleanUsername} is already taken.` };
-      }
 
       const freshState = createFreshStateForNewAccount({
         name: cleanName,
@@ -1571,6 +1763,44 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         includeSampleTrips: params.includeSampleTrips,
       });
 
+      // Use real Supabase Auth when configured
+      if (supabase && isSupabaseConfigured) {
+        pendingCloudBootstrapRef.current = freshState;
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: params.password,
+          options: {
+            emailRedirectTo: getAuthRedirectUrl(),
+            data: {
+              full_name: cleanName,
+              username: cleanUsername,
+              home_city: params.homeCity.trim() || 'Manila',
+            },
+          },
+        });
+        if (error) {
+          pendingCloudBootstrapRef.current = null;
+          return { ok: false, error: error.message };
+        }
+        if (!data.session) {
+          pendingCloudBootstrapRef.current = null;
+          pushToast({
+            title: 'Confirm your email',
+            description: `We sent a verification link to ${cleanEmail}. Confirm it to activate your Cloud Passport.`,
+            variant: 'info',
+          });
+          return { ok: true, needsEmailConfirmation: true };
+        }
+        return { ok: true };
+      }
+
+      if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
+        return { ok: false, error: 'An account with this email already exists on this device.' };
+      }
+      if (accounts.some((a) => a.username.toLowerCase() === cleanUsername)) {
+        return { ok: false, error: `Username ${cleanUsername} is already taken.` };
+      }
+
       const newAcct: LargaAccount = {
         id: `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: cleanName,
@@ -1580,6 +1810,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         avatarInitials: freshState.profile.avatarInitials,
         passwordHash: await hashPassword(params.password, cleanEmail),
         walletAddress: freshState.profile.walletAddress,
+        authProvider: 'local',
         createdAt: new Date().toISOString(),
       };
 
@@ -1599,14 +1830,52 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const signOut = useCallback(() => {
+    if (supabase && isSupabaseConfigured && currentAccount?.supabaseUserId) {
+      void supabase.auth.signOut();
+    }
     setAuthScreenMode('login');
     setActiveAccountId(null);
     pushToast({
       title: 'Signed out',
-      description: 'Your trips and SHA-256 Travel Chain remain safely saved on this device.',
+      description: currentAccount?.supabaseUserId
+        ? 'Your Cloud Passport and SHA-256 Travel Chain are safely synced.'
+        : 'Your trips and SHA-256 Travel Chain remain safely saved on this device.',
       variant: 'info',
     });
-  }, [pushToast]);
+  }, [currentAccount?.supabaseUserId, pushToast]);
+
+  const syncNow = useCallback(async () => {
+    if (!supabase || !isSupabaseConfigured || !currentAccount?.supabaseUserId) {
+      pushToast({
+        title: 'Local-only account',
+        description: 'Sign in with Google or a Supabase email account to enable Cloud Sync.',
+        variant: 'info',
+      });
+      return;
+    }
+    try {
+      setSyncStatus('syncing');
+      const syncedAt = await pushCloudTravelerState(
+        currentAccount.supabaseUserId,
+        currentAccount,
+        state
+      );
+      setSyncStatus('synced');
+      if (syncedAt) setLastSyncedAt(syncedAt);
+      pushToast({
+        title: 'Cloud Passport synced',
+        description: 'Your trips, tickets, and SHA-256 Travel Chain are up to date in Supabase.',
+        variant: 'success',
+      });
+    } catch (err) {
+      setSyncStatus('error');
+      pushToast({
+        title: 'Sync failed',
+        description: err instanceof Error ? err.message : 'Could not sync to Supabase.',
+        variant: 'warning',
+      });
+    }
+  }, [currentAccount, state, pushToast]);
 
   const startSwitchAccountTransition = useCallback((account: LargaAccount) => {
     setPassportTransition({
@@ -1641,6 +1910,18 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!currentAccount) return { ok: false, error: 'No active account.' };
       if (newPassword.length < 6) {
         return { ok: false, error: 'New password must be at least 6 characters.' };
+      }
+      if (currentAccount.supabaseUserId && supabase && isSupabaseConfigured) {
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+        pushToast({
+          title: 'Password updated',
+          description: 'Your Supabase account password has been updated.',
+          variant: 'success',
+        });
+        return { ok: true };
       }
       const demoDefaultValid =
         currentAccount.isDemo &&
@@ -1803,11 +2084,17 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authScreenMode,
         openAuthScreen,
         loginWithCredentials,
+        loginWithGoogle,
+        requestPasswordReset,
         loginAsDemo,
         loginWithPolygonWallet,
         registerAccount,
         switchAccount,
         signOut,
+        isCloudEnabled: isSupabaseConfigured,
+        syncStatus,
+        lastSyncedAt,
+        syncNow,
         passportTransition,
         startSwitchAccountTransition,
         startSignOutTransition,

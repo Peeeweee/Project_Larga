@@ -18,6 +18,8 @@ import {
   Upload,
   Camera,
   X,
+  Cloud,
+  RefreshCw,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode, LanguageCode } from '../types/larga';
@@ -81,6 +83,10 @@ export const SettingsPage: React.FC = () => {
     deleteCurrentAccount,
     exportAccountBackup,
     importAccountBackup,
+    isCloudEnabled,
+    syncStatus,
+    lastSyncedAt,
+    syncNow,
     pushToast,
   } = useLarga();
 
@@ -287,7 +293,15 @@ export const SettingsPage: React.FC = () => {
                           {profile.name}
                         </span>
                         <span className="px-2 py-0.5 rounded-full text-[9px] font-mono-code font-bold uppercase bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
-                          {currentAccount?.isDemo ? 'DEMO ACCOUNT' : 'REGISTERED'}
+                          {currentAccount?.isDemo
+                            ? 'DEMO ACCOUNT'
+                            : currentAccount?.authProvider === 'google'
+                              ? 'GOOGLE ACCOUNT'
+                              : currentAccount?.authProvider === 'wallet'
+                                ? 'POLYGON WALLET'
+                                : currentAccount?.supabaseUserId
+                                  ? 'SUPABASE EMAIL'
+                                  : 'LOCAL ACCOUNT'}
                         </span>
                       </div>
                       <div className="text-xs text-[var(--text-secondary)]">
@@ -333,6 +347,58 @@ export const SettingsPage: React.FC = () => {
                       Sign Out
                     </button>
                   </div>
+                </div>
+
+                {/* Supabase Cloud Sync Status Bar */}
+                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="w-8 h-8 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0 mt-0.5">
+                      <Cloud className="w-4 h-4 text-[var(--text-primary)]" />
+                    </span>
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-[var(--text-primary)]">
+                          Supabase Cloud Sync
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono-code font-bold uppercase border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]">
+                          {!isCloudEnabled
+                            ? 'NOT CONFIGURED'
+                            : !currentAccount?.supabaseUserId
+                              ? 'LOCAL ONLY'
+                              : syncStatus === 'syncing'
+                                ? 'SYNCING...'
+                                : syncStatus === 'synced'
+                                  ? 'SYNCED'
+                                  : syncStatus === 'error'
+                                    ? 'RETRY NEEDED'
+                                    : 'READY'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        {!isCloudEnabled
+                          ? 'Add VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY to .env.local to sync trips and SHA-256 blocks across devices.'
+                          : !currentAccount?.supabaseUserId
+                            ? 'Sign in with Google or a Supabase email account to enable automatic cross-device Postgres sync.'
+                            : lastSyncedAt
+                              ? `Last synced to Postgres · ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+                              : 'Automatic 800ms cloud sync is active for this Travel Passport.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isCloudEnabled && currentAccount?.supabaseUserId && (
+                    <button
+                      type="button"
+                      disabled={syncStatus === 'syncing'}
+                      onClick={() => void syncNow()}
+                      className="larga-btn-secondary px-3.5 py-2 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                      />
+                      {syncStatus === 'syncing' ? 'Syncing...' : 'Sync Now'}
+                    </button>
+                  )}
                 </div>
 
                 {/* Switch Accounts on This Device */}
