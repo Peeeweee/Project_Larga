@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ScanLine,
   ArrowRight,
@@ -10,6 +10,8 @@ import {
   Sparkles,
   Ticket as TicketIcon,
   Award,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import { ModeIcon } from '../components/ui/Primitives';
@@ -109,11 +111,32 @@ export const DashboardPage: React.FC = () => {
     .sort((a, b) => (b.visitedConfirmedAt || '').localeCompare(a.visitedConfirmedAt || ''))
     .slice(0, 6);
 
-  const nextTicket =
-    state.tickets.find((t) => t.status === 'confirmed') ||
-    state.tickets.find((t) => t.status === 'pending') ||
-    state.tickets[0] ||
-    null;
+  const upcomingTickets = useMemo(() => {
+    return state.tickets
+      .filter((t) => t.status === 'confirmed' || t.status === 'pending')
+      .sort((a, b) =>
+        `${a.departureDate} ${a.departureTime}`.localeCompare(
+          `${b.departureDate} ${b.departureTime}`
+        )
+      );
+  }, [state.tickets]);
+
+  const [passIndex, setPassIndex] = useState(0);
+  const safePassIndex =
+    upcomingTickets.length > 0 ? Math.min(passIndex, upcomingTickets.length - 1) : 0;
+  const nextTicket = upcomingTickets[safePassIndex] || state.tickets[0] || null;
+  const isShowingUpcoming = upcomingTickets.length > 0;
+
+  const getCountdownLabel = (dateStr: string) => {
+    const today = new Date('2026-12-07T00:00:00');
+    const target = new Date(`${dateStr}T00:00:00`);
+    const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (Number.isNaN(diffDays)) return '';
+    if (diffDays < 0) return 'Past trip';
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Tomorrow';
+    return `In ${diffDays} days`;
+  };
 
   const spotlightDest =
     state.destinations
@@ -270,24 +293,63 @@ export const DashboardPage: React.FC = () => {
 
       {/* 3. High-Contrast Hero Pair (No Map): Boarding Pass (7 cols) + Inverted Spotlight (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Tactile Boarding Pass Card */}
-        <div className="lg:col-span-7 larga-surface rounded-3xl p-6 flex flex-col justify-between gap-5">
-          <div className="flex items-center justify-between gap-2">
+        {/* Tactile Boarding Pass Card (supports multiple lined-up trips) */}
+        <div className="lg:col-span-7 larga-surface rounded-3xl p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
-                Next Up · Boarding Pass
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
+                  {isShowingUpcoming ? 'Next Up · Boarding Pass' : 'Latest Ticket'}
+                </span>
+                {nextTicket && isShowingUpcoming && (
+                  <span className="font-mono-code text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)]">
+                    {getCountdownLabel(nextTicket.departureDate)}
+                  </span>
+                )}
+              </div>
               {nextTicket && (
                 <div className="text-xs font-semibold text-[var(--text-secondary)] mt-0.5">
                   {nextTicket.operator}
                 </div>
               )}
             </div>
-            {nextTicket && (
-              <span className="text-[11px] font-bold uppercase px-3 py-1 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)]">
-                {nextTicket.status}
-              </span>
-            )}
+
+            <div className="flex items-center gap-2">
+              {upcomingTickets.length > 1 && (
+                <div className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-canvas)] px-1 py-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPassIndex(
+                        (safePassIndex - 1 + upcomingTickets.length) % upcomingTickets.length
+                      )
+                    }
+                    className="p-1 rounded-full hover:bg-[var(--bg-hover)] cursor-pointer"
+                    aria-label="Previous upcoming trip"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-mono-code text-[11px] font-bold px-1.5">
+                    {safePassIndex + 1}/{upcomingTickets.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPassIndex((safePassIndex + 1) % upcomingTickets.length)
+                    }
+                    className="p-1 rounded-full hover:bg-[var(--bg-hover)] cursor-pointer"
+                    aria-label="Next upcoming trip"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+              {nextTicket && (
+                <span className="text-[11px] font-bold uppercase px-3 py-1 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)]">
+                  {nextTicket.status}
+                </span>
+              )}
+            </div>
           </div>
 
           {nextTicket ? (
@@ -373,6 +435,37 @@ export const DashboardPage: React.FC = () => {
                   Open QR Pass <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
+
+              {/* Scrollable Queue Strip when multiple trips are lined up */}
+              {upcomingTickets.length > 1 && (
+                <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center gap-2 overflow-x-auto pb-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">
+                    Lined up ({upcomingTickets.length}):
+                  </span>
+                  {upcomingTickets.map((t, idx) => {
+                    const active = idx === safePassIndex;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setPassIndex(idx)}
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                            : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <ModeIcon mode={t.mode} className="w-3 h-3" />
+                        <span className="font-mono-code">
+                          {shortCode(t.originId, t.originName)}→
+                          {shortCode(t.destinationId, t.destinationName)}
+                        </span>
+                        <span className="opacity-75">{t.departureDate.slice(5)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </>
           ) : (
             <div className="py-12 text-center space-y-3">
