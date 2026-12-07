@@ -6,17 +6,15 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  PieChart,
-  Pie,
-  Cell,
   AreaChart,
   Area,
   CartesianGrid,
+  Cell,
 } from 'recharts';
-import { Download, TrendingUp, Wallet, Route, Compass } from 'lucide-react';
+import { Download, TrendingDown, TrendingUp, ArrowRight } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { TransportMode } from '../types/larga';
-import { PillToggle, SectionHeader, StatCard } from '../components/ui/Primitives';
+import { LargaSelect, ModeIcon, PillToggle } from '../components/ui/Primitives';
 import {
   ALL_TRANSPORT_MODES,
   formatDistance,
@@ -31,14 +29,22 @@ export const AnalyticsPage: React.FC = () => {
 
   const currency = state.settings.currency;
   const isDark = state.settings.theme === 'dark';
-  const gridStroke = isDark ? '#2e3238' : '#e2e5e9';
-  const axisColor = isDark ? '#9ca3af' : '#525866';
+
+  // Pure monochrome ink palette for charts
+  const inkPrimary = isDark ? '#f5f5f3' : '#141414';
+  const gridStroke = isDark ? '#2e2e2e' : '#e4e4e0';
+  const axisColor = isDark ? '#9a9a94' : '#666660';
+  const monoBarShades = isDark
+    ? ['#f5f5f3', '#d4d4d0', '#a3a39e', '#73736e', '#52524e', '#383834']
+    : ['#141414', '#383836', '#5e5e5a', '#858580', '#adad9f', '#cfcfca'];
+
   const tooltipStyle = {
-    backgroundColor: isDark ? '#1e2023' : '#ffffff',
-    border: `1px solid ${gridStroke}`,
-    borderRadius: '10px',
+    backgroundColor: isDark ? '#1a1a1a' : '#ffffff',
+    border: `1.5px solid ${inkPrimary}`,
+    borderRadius: '12px',
     fontSize: '12px',
-    color: isDark ? '#f4f5f6' : '#16181a',
+    color: inkPrimary,
+    boxShadow: isDark ? '2px 3px 0px #f5f5f3' : '2px 3px 0px #141414',
   };
 
   const filteredJourneys = useMemo(() => {
@@ -64,15 +70,15 @@ export const AnalyticsPage: React.FC = () => {
   }, [filteredJourneys]);
 
   const modeBreakdown = useMemo(() => {
-    const map: Record<string, { mode: TransportMode; name: string; spend: number; trips: number; color: string }> = {};
+    const map: Record<string, { mode: TransportMode; name: string; spend: number; trips: number }> =
+      {};
     for (const j of filteredJourneys) {
       if (!map[j.mode]) {
         map[j.mode] = {
           mode: j.mode,
-          name: TRANSPORT_MODE_META[j.mode].label,
+          name: TRANSPORT_MODE_META[j.mode].shortLabel,
           spend: 0,
           trips: 0,
-          color: TRANSPORT_MODE_META[j.mode].color,
         };
       }
       map[j.mode].spend += j.farePhp;
@@ -82,21 +88,34 @@ export const AnalyticsPage: React.FC = () => {
   }, [filteredJourneys]);
 
   const topRoutes = useMemo(() => {
-    const map: Record<string, { route: string; spend: number; trips: number; km: number }> = {};
+    const map: Record<
+      string,
+      { origin: string; destination: string; spend: number; trips: number; km: number }
+    > = {};
     for (const j of filteredJourneys) {
       const key = `${j.originName} → ${j.destinationName}`;
-      if (!map[key]) map[key] = { route: key, spend: 0, trips: 0, km: 0 };
+      if (!map[key]) {
+        map[key] = {
+          origin: j.originName,
+          destination: j.destinationName,
+          spend: 0,
+          trips: 0,
+          km: 0,
+        };
+      }
       map[key].spend += j.farePhp;
       map[key].trips += 1;
       map[key].km += j.distanceKm;
     }
-    return Object.values(map).sort((a, b) => b.spend - a.spend).slice(0, 6);
+    return Object.values(map)
+      .sort((a, b) => b.spend - a.spend)
+      .slice(0, 5);
   }, [filteredJourneys]);
 
   const filteredSpend = filteredJourneys.reduce((acc, j) => acc + j.farePhp, 0);
   const filteredKm = filteredJourneys.reduce((acc, j) => acc + j.distanceKm, 0);
+  const avgFare = filteredJourneys.length ? filteredSpend / filteredJourneys.length : 0;
 
-  // Month-over-month comparison (latest 2 months in monthlyData)
   const latestMonth = monthlyData[monthlyData.length - 1];
   const prevMonth = monthlyData[monthlyData.length - 2];
   const momDeltaPct =
@@ -104,309 +123,355 @@ export const AnalyticsPage: React.FC = () => {
       ? Math.round(((latestMonth.spend - prevMonth.spend) / prevMonth.spend) * 100)
       : 0;
 
+  const budgetUsagePct = Math.min(
+    100,
+    Math.round(
+      (metrics.thisMonthExpensesPhp / Math.max(1, state.settings.monthlyBudgetPhp)) * 100
+    )
+  );
+  const remainingBudgetPhp = Math.max(
+    0,
+    state.settings.monthlyBudgetPhp - metrics.thisMonthExpensesPhp
+  );
+
   const handleExportCsv = () => {
-    const headers = ['Date', 'Origin', 'Destination', 'Mode', 'Operator', 'DistanceKm', 'FarePHP', 'Source'];
+    const headers = [
+      'Date',
+      'Origin',
+      'Destination',
+      'Mode',
+      'Operator',
+      'DistanceKm',
+      'FarePHP',
+      'Source',
+    ];
     const rows = filteredJourneys.map((j) =>
-      [j.date, j.originName, j.destinationName, j.mode, `"${j.operator}"`, j.distanceKm, j.farePhp, j.expenseSource].join(',')
+      [
+        j.date,
+        j.originName,
+        j.destinationName,
+        j.mode,
+        `"${j.operator}"`,
+        j.distanceKm,
+        j.farePhp,
+        j.expenseSource,
+      ].join(',')
     );
     const csv = [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `larga-travel-analytics-${period}.csv`;
+    a.download = `larga-spending-${period}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     pushToast({
-      title: 'Analytics report exported (CSV)',
-      description: `${filteredJourneys.length} journey records included.`,
+      title: 'Spending report exported (CSV)',
+      description: `${filteredJourneys.length} trip records included.`,
       variant: 'success',
     });
   };
 
-  const budgetUsagePct = Math.min(
-    100,
-    Math.round((metrics.thisMonthExpensesPhp / Math.max(1, state.settings.monthlyBudgetPhp)) * 100)
-  );
+  const maxRouteSpend = topRoutes[0]?.spend || 1;
 
   return (
     <div className="space-y-6">
-      <SectionHeader
-        title="Transportation Analytics &amp; Insights"
-        subtitle="Dynamic spending breakdowns, transit habits, route comparisons, and deduplicated expense tracking."
-        action={
-          <>
-            <PillToggle
-              size="sm"
-              value={period}
-              onChange={setPeriod}
+      {/* 1. Clean Single-Row Editorial Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+            <span className="ink-highlight">Spending &amp; Insights</span>
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-1">
+            Your monthly budget, fare trends, transport habits, and top routes — counted once with zero duplicates.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <PillToggle
+            size="sm"
+            value={period}
+            onChange={setPeriod}
+            options={[
+              { value: 'all', label: 'All Time' },
+              { value: '90d', label: '90d' },
+              { value: '30d', label: '30d' },
+            ]}
+          />
+          <div className="w-44">
+            <LargaSelect
+              value={modeFilter}
+              onChange={(v) => setModeFilter(v as 'all' | TransportMode)}
               options={[
-                { value: 'all', label: 'All Time' },
-                { value: '90d', label: 'Last 90d' },
-                { value: '30d', label: 'Last 30d' },
+                { value: 'all', label: 'All Modes' },
+                ...ALL_TRANSPORT_MODES.map((m) => ({
+                  value: m,
+                  label: TRANSPORT_MODE_META[m].label,
+                  icon: <ModeIcon mode={m} className="w-3.5 h-3.5" />,
+                })),
               ]}
             />
-            <select
-              value={modeFilter}
-              onChange={(e) => setModeFilter(e.target.value as 'all' | TransportMode)}
-              className="larga-input px-3 py-1.5 rounded-lg text-xs"
-              aria-label="Filter by mode"
-            >
-              <option value="all">All Modes</option>
-              {ALL_TRANSPORT_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {TRANSPORT_MODE_META[m].label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="larga-btn-primary px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
-          </>
-        }
-      />
-
-      {/* KPI Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <StatCard
-          label="Filtered Journey Spend"
-          value={formatMoney(filteredSpend, currency)}
-          sublabel={`Avg ${formatMoney(filteredJourneys.length ? filteredSpend / filteredJourneys.length : 0, currency)} / trip`}
-          icon={<Wallet className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Total Distance"
-          value={formatDistance(filteredKm)}
-          sublabel={`${filteredJourneys.length} journeys in selection`}
-          icon={<Route className="w-4 h-4" />}
-        />
-        <StatCard
-          label="MoM Spend Change"
-          value={`${momDeltaPct > 0 ? '+' : ''}${momDeltaPct}%`}
-          sublabel={
-            latestMonth && prevMonth
-              ? `${latestMonth.month} vs ${prevMonth.month}`
-              : 'Need 2+ months to compare'
-          }
-          icon={<TrendingUp className="w-4 h-4" />}
-        />
-        <StatCard
-          label="Exploration Rate"
-          value={`${metrics.explorationPercent}%`}
-          sublabel={`${metrics.totalDestinationsVisited} confirmed · ${metrics.regionsVisitedCount} regions`}
-          icon={<Compass className="w-4 h-4" />}
-        />
+          </div>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="larga-btn-primary px-4 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+        </div>
       </div>
 
-      {/* Monthly Budget + Deduplication Transparency */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="larga-surface rounded-xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Monthly Transportation Budget
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                December 2026 active spend vs. configured budget limit.
-              </p>
+      {/* 2. Hero Financial Pair: Inverted Black Budget Card (5 cols) + Monochrome Area Chart (7 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Inverted Apple-Card Style Monthly Budget Card */}
+        <div className="lg:col-span-5 rounded-3xl p-6 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex flex-col justify-between gap-5">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-widest opacity-75">
+                December 2026 Budget
+              </span>
+              <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-full border border-current/30">
+                {budgetUsagePct}% used
+              </span>
             </div>
-            <span className="font-mono-code text-xs font-semibold text-[var(--text-primary)]">
-              {budgetUsagePct}%
+
+            <div>
+              <div className="font-mono-code text-4xl sm:text-5xl font-bold tracking-tight">
+                {formatMoney(metrics.thisMonthExpensesPhp, currency)}
+              </div>
+              <div className="text-xs opacity-75 mt-1">
+                {formatMoney(remainingBudgetPhp, currency)} remaining of{' '}
+                {formatMoney(state.settings.monthlyBudgetPhp, currency)} limit
+              </div>
+            </div>
+
+            <div className="h-2.5 rounded-full bg-current/20 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-current transition-all duration-500"
+                style={{ width: `${budgetUsagePct}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Deduplicated Source Breakdown tucked cleanly inside */}
+          <div className="pt-4 border-t border-current/20 space-y-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-widest opacity-70">
+              All-Time Sources · No Double-Counting
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl border border-current/20 p-2.5">
+                <div className="text-[10px] opacity-70">Ticket-Linked</div>
+                <div className="font-mono-code font-bold mt-0.5">
+                  {formatMoney(metrics.expenseBreakdown.ticketLinkedJourneysPhp, currency)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-current/20 p-2.5">
+                <div className="text-[10px] opacity-70">Upcoming</div>
+                <div className="font-mono-code font-bold mt-0.5">
+                  {formatMoney(metrics.expenseBreakdown.unlinkedTicketsPhp, currency)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-current/20 p-2.5">
+                <div className="text-[10px] opacity-70">Manual</div>
+                <div className="font-mono-code font-bold mt-0.5">
+                  {formatMoney(metrics.expenseBreakdown.manualJourneysPhp, currency)}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Monochrome Monthly Spending Trend */}
+        <div className="lg:col-span-7 larga-surface rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div>
+              <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+                Spending Over Time
+              </h2>
+              <div className="flex items-center gap-3 flex-wrap mt-1 text-xs text-[var(--text-secondary)]">
+                <span>
+                  Total:{' '}
+                  <strong className="font-mono-code text-[var(--text-primary)]">
+                    {formatMoney(filteredSpend, currency)}
+                  </strong>
+                </span>
+                <span>·</span>
+                <span>
+                  Avg:{' '}
+                  <strong className="font-mono-code text-[var(--text-primary)]">
+                    {formatMoney(avgFare, currency)}
+                  </strong>
+                </span>
+                <span>·</span>
+                <span className="font-mono-code">{formatDistance(filteredKm)}</span>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1 font-mono-code text-xs font-bold px-3 py-1 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] shrink-0">
+              {momDeltaPct <= 0 ? (
+                <TrendingDown className="w-3.5 h-3.5" />
+              ) : (
+                <TrendingUp className="w-3.5 h-3.5" />
+              )}
+              {momDeltaPct > 0 ? '+' : ''}
+              {momDeltaPct}% MoM
             </span>
           </div>
-          <div className="h-2.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${
-                budgetUsagePct > 90 ? 'bg-rose-500' : budgetUsagePct > 70 ? 'bg-amber-500' : 'bg-emerald-500'
-              }`}
-              style={{ width: `${budgetUsagePct}%` }}
-            />
-          </div>
-          <div className="flex justify-between text-xs text-[var(--text-secondary)] font-mono-code">
-            <span>Spent: {formatMoney(metrics.thisMonthExpensesPhp, currency)}</span>
-            <span>Budget: {formatMoney(state.settings.monthlyBudgetPhp, currency)}</span>
-          </div>
-        </div>
 
-        <div className="larga-surface rounded-xl p-5 space-y-2.5">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            Where Your Fares Come From (No Double-Counting)
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Scanned or booked tickets saved to your trips are only counted once in your total.
-          </p>
-          <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-            <div className="larga-elevated rounded-lg p-2.5">
-              <div className="text-[11px] text-[var(--text-muted)]">Ticket-Linked</div>
-              <div className="font-mono-code font-semibold mt-0.5">
-                {formatMoney(metrics.expenseBreakdown.ticketLinkedJourneysPhp, currency)}
-              </div>
-            </div>
-            <div className="larga-elevated rounded-lg p-2.5">
-              <div className="text-[11px] text-[var(--text-muted)]">Upcoming Tickets</div>
-              <div className="font-mono-code font-semibold mt-0.5">
-                {formatMoney(metrics.expenseBreakdown.unlinkedTicketsPhp, currency)}
-              </div>
-            </div>
-            <div className="larga-elevated rounded-lg p-2.5">
-              <div className="text-[11px] text-[var(--text-muted)]">Manual Fares</div>
-              <div className="font-mono-code font-semibold mt-0.5">
-                {formatMoney(metrics.expenseBreakdown.manualJourneysPhp, currency)}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="larga-surface rounded-xl p-5 lg:col-span-2">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">
-            Monthly Spending Trend (PHP)
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)] mb-4">
-            Interactive area chart of recorded transportation expenses across months.
-          </p>
-          <div className="h-64">
+          <div className="h-60">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={monthlyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-                <XAxis dataKey="month" stroke={axisColor} fontSize={11} />
-                <YAxis stroke={axisColor} fontSize={11} />
+                <defs>
+                  <linearGradient id="largaInkFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={inkPrimary} stopOpacity={0.22} />
+                    <stop offset="95%" stopColor={inkPrimary} stopOpacity={0.01} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis dataKey="month" stroke={axisColor} fontSize={11} tickLine={false} />
+                <YAxis stroke={axisColor} fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={tooltipStyle} />
                 <Area
                   type="monotone"
                   dataKey="spend"
                   name="Spend (₱)"
-                  stroke="#10b981"
-                  fill="#10b981"
-                  fillOpacity={0.18}
-                  strokeWidth={2}
+                  stroke={inkPrimary}
+                  fill="url(#largaInkFill)"
+                  strokeWidth={2.5}
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
-
-        <div className="larga-surface rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">
-            Mode Usage Distribution
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)] mb-4">
-            Share of journeys by transportation mode.
-          </p>
-          <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={modeBreakdown}
-                  dataKey="trips"
-                  nameKey="name"
-                  innerRadius={48}
-                  outerRadius={78}
-                  paddingAngle={3}
-                >
-                  {modeBreakdown.map((entry) => (
-                    <Cell key={entry.mode} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={tooltipStyle} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex flex-wrap gap-2 mt-2 justify-center">
-            {modeBreakdown.map((m) => (
-              <span key={m.mode} className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: m.color }} />
-                {m.name} ({m.trips})
-              </span>
-            ))}
-          </div>
-        </div>
       </div>
 
-      {/* Spend by Mode Bar Chart + Habits & Top Routes */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="larga-surface rounded-xl p-5">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">
-            Expenses by Transportation Mode
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)] mb-4">
-            Total fare spent per mode in Philippine Peso.
-          </p>
-          <div className="h-60">
+      {/* 3. Bottom Insights Grid: Spend by Mode (7 cols) + Habits & Top Routes (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Spend by Mode Monochrome Bar Chart + Share List */}
+        <div className="lg:col-span-7 larga-surface rounded-3xl p-5 sm:p-6 space-y-5">
+          <div>
+            <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+              <span className="ink-highlight">Spend by Transport Mode</span>
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
+              Total fares and ride share across every transport mode in your selection.
+            </p>
+          </div>
+
+          <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={modeBreakdown}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-                <XAxis dataKey="name" stroke={axisColor} fontSize={11} />
-                <YAxis stroke={axisColor} fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis dataKey="name" stroke={axisColor} fontSize={11} tickLine={false} />
+                <YAxis stroke={axisColor} fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="spend" name="Spend (₱)" radius={[6, 6, 0, 0]}>
-                  {modeBreakdown.map((entry) => (
-                    <Cell key={entry.mode} fill={entry.color} />
+                <Bar dataKey="spend" name="Spend (₱)" radius={[10, 10, 0, 0]}>
+                  {modeBreakdown.map((entry, idx) => (
+                    <Cell
+                      key={entry.mode}
+                      fill={monoBarShades[idx % monoBarShades.length]}
+                    />
                   ))}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-[var(--border-hairline)]">
+            {modeBreakdown.map((m) => {
+              const pct = filteredSpend > 0 ? Math.round((m.spend / filteredSpend) * 100) : 0;
+              return (
+                <div key={m.mode} className="larga-elevated rounded-2xl p-3 space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold inline-flex items-center gap-1.5">
+                      <ModeIcon mode={m.mode} className="w-3.5 h-3.5" />
+                      {m.name}
+                    </span>
+                    <span className="font-mono-code text-[11px] text-[var(--text-muted)]">
+                      {pct}%
+                    </span>
+                  </div>
+                  <div className="font-mono-code text-sm font-bold text-[var(--text-primary)]">
+                    {formatMoney(m.spend, currency)}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {m.trips} {m.trips === 1 ? 'ride' : 'rides'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="larga-surface rounded-xl p-5 space-y-4">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Transportation Habits &amp; Top Routes
+        {/* Transit Habits + Ranked Top Spend Routes */}
+        <div className="lg:col-span-5 larga-surface rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+          <div className="space-y-3">
+            <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+              <span className="ink-highlight">Transit Habits</span>
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Behavioral insights computed from your full travel history.
-            </p>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="larga-elevated rounded-2xl p-3">
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Most Used
+                </div>
+                <div className="font-bold text-sm mt-0.5 inline-flex items-center gap-1.5">
+                  <ModeIcon mode={metrics.mostUsedMode} className="w-3.5 h-3.5" />
+                  {TRANSPORT_MODE_META[metrics.mostUsedMode].label}
+                </div>
+              </div>
+              <div className="larga-elevated rounded-2xl p-3">
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Least Used
+                </div>
+                <div className="font-bold text-sm mt-0.5 inline-flex items-center gap-1.5">
+                  <ModeIcon mode={metrics.leastUsedMode} className="w-3.5 h-3.5" />
+                  {TRANSPORT_MODE_META[metrics.leastUsedMode].label}
+                </div>
+              </div>
+              <div className="larga-elevated rounded-2xl p-3 col-span-2">
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Most Traveled Route
+                </div>
+                <div className="font-bold text-sm mt-0.5 truncate">
+                  {metrics.mostTraveledRoute}
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="larga-elevated rounded-lg p-3">
-              <div className="text-[var(--text-muted)]">Most Used Mode</div>
-              <div className="font-semibold mt-0.5">
-                {TRANSPORT_MODE_META[metrics.mostUsedMode].label}
-              </div>
+          <div className="space-y-3">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Top Spend Routes
             </div>
-            <div className="larga-elevated rounded-lg p-3">
-              <div className="text-[var(--text-muted)]">Least Used Mode</div>
-              <div className="font-semibold mt-0.5">
-                {TRANSPORT_MODE_META[metrics.leastUsedMode].label}
-              </div>
+            <div className="space-y-3">
+              {topRoutes.map((r) => {
+                const widthPct = Math.max(8, Math.round((r.spend / maxRouteSpend) * 100));
+                return (
+                  <div key={`${r.origin}-${r.destination}`} className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[var(--text-primary)] truncate inline-flex items-center gap-1">
+                        {r.origin}
+                        <ArrowRight className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+                        {r.destination}
+                        <span className="font-normal text-[var(--text-muted)]">({r.trips}×)</span>
+                      </span>
+                      <span className="font-mono-code font-bold shrink-0">
+                        {formatMoney(r.spend, currency)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[var(--text-primary)]"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div className="larga-elevated rounded-lg p-3">
-              <div className="text-[var(--text-muted)]">Most Traveled Route</div>
-              <div className="font-semibold mt-0.5 truncate">{metrics.mostTraveledRoute}</div>
-            </div>
-            <div className="larga-elevated rounded-lg p-3">
-              <div className="text-[var(--text-muted)]">Top Destination</div>
-              <div className="font-semibold mt-0.5 truncate">{metrics.mostVisitedDestination}</div>
-            </div>
-          </div>
-
-          <div className="space-y-2 pt-1">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-              Highest Spend Routes
-            </div>
-            {topRoutes.map((r) => (
-              <div
-                key={r.route}
-                className="flex items-center justify-between text-xs py-1.5 border-b border-[var(--border-hairline)] last:border-b-0"
-              >
-                <span className="truncate pr-2 text-[var(--text-primary)]">
-                  {r.route}{' '}
-                  <span className="text-[var(--text-muted)]">({r.trips}×)</span>
-                </span>
-                <span className="font-mono-code font-semibold shrink-0">
-                  {formatMoney(r.spend, currency)}
-                </span>
-              </div>
-            ))}
           </div>
         </div>
       </div>
