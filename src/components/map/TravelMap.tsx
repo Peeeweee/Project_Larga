@@ -37,6 +37,8 @@ interface TravelMapProps {
   /** Optional click-on-map handler (only fires when pinDropMode is enabled or on right-click) */
   onMapClickCoordinate?: (lat: number, lng: number) => void;
   pinDropMode?: boolean;
+  /** Emits current Leaflet zoom level whenever map finishes zooming */
+  onZoomLevelChange?: (zoom: number) => void;
   /** Optional friend visited IDs for social comparison overlay */
   friendVisitedIds?: string[];
   friendName?: string;
@@ -55,6 +57,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
   customFocusPin = null,
   onMapClickCoordinate,
   pinDropMode = false,
+  onZoomLevelChange,
   friendVisitedIds,
   friendName,
 }) => {
@@ -146,6 +149,17 @@ export const TravelMap: React.FC<TravelMapProps> = ({
       }
     }
   }, [theme, layerStyle]);
+
+  // Report live zoom level changes so top-right zoom preset pills stay in sync
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !onZoomLevelChange) return;
+    const handleZoom = () => onZoomLevelChange(map.getZoom());
+    map.on('zoomend', handleZoom);
+    return () => {
+      map.off('zoomend', handleZoom);
+    };
+  }, [onZoomLevelChange]);
 
   // Apply zoom preset when changed
   useEffect(() => {

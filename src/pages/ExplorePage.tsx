@@ -13,6 +13,8 @@ import {
   Plus,
   Globe,
   Loader2,
+  Maximize2,
+  ArrowLeft,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { Destination } from '../types/larga';
@@ -56,10 +58,19 @@ export const ExplorePage: React.FC = () => {
     focusedDestinationId || null
   );
   const [zoomPreset, setZoomPreset] = useState<MapZoomPreset>('global');
+  const [activeZoomDisplay, setActiveZoomDisplay] = useState<MapZoomPreset>('global');
   const [layerStyle, setLayerStyle] = useState<MapLayerStyle>('ink');
   const [statusFilter, setStatusFilter] = useState<'all' | 'visited' | 'unexplored' | 'wishlist'>('all');
   const [showRoutes, setShowRoutes] = useState(true);
   const [pinDropMode, setPinDropMode] = useState(false);
+
+  // In-app expanded Google Maps viewer (no new tab required!)
+  const [expandedGmap, setExpandedGmap] = useState<{
+    lat: number;
+    lng: number;
+    label: string;
+    mode: 'satellite' | 'roadmap';
+  } | null>(null);
 
   // Global street & place search (OpenStreetMap Nominatim — 100% free, whole world)
   const [searchQuery, setSearchQuery] = useState('');
@@ -354,10 +365,12 @@ export const ExplorePage: React.FC = () => {
           </span>
           <PillToggle
             size="sm"
-            value={zoomPreset}
+            value={activeZoomDisplay}
             onChange={(val) => {
+              setExpandedGmap(null);
               setCustomPin(null);
               setZoomPreset(val);
+              setActiveZoomDisplay(val);
             }}
             options={[
               { value: 'street', label: 'Street' },
@@ -386,6 +399,12 @@ export const ExplorePage: React.FC = () => {
           heightClass="h-full"
           customFocusPin={customPin}
           pinDropMode={pinDropMode}
+          onZoomLevelChange={(z) => {
+            if (z >= 14) setActiveZoomDisplay('street');
+            else if (z >= 9) setActiveZoomDisplay('local');
+            else if (z >= 5) setActiveZoomDisplay('national');
+            else setActiveZoomDisplay('global');
+          }}
           onMapClickCoordinate={(lat, lng) => {
             void inspectCoordinates(lat, lng, false);
             setPinDropMode(false);
@@ -610,14 +629,20 @@ export const ExplorePage: React.FC = () => {
                     )}
                   </span>
 
-                  <a
-                    href={openStreetViewUrl(selectedDestination.lat, selectedDestination.lng)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-bold underline underline-offset-2 inline-flex items-center gap-1 text-[var(--text-primary)]"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedGmap({
+                        lat: selectedDestination.lat,
+                        lng: selectedDestination.lng,
+                        label: selectedDestination.name,
+                        mode: 'satellite',
+                      })
+                    }
+                    className="text-xs font-bold underline underline-offset-2 inline-flex items-center gap-1 text-[var(--text-primary)] cursor-pointer"
                   >
-                    Street View <ExternalLink className="w-3 h-3" />
-                  </a>
+                    Expand Street Map <Maximize2 className="w-3 h-3" />
+                  </button>
                 </div>
 
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
@@ -722,31 +747,51 @@ export const ExplorePage: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* Live Street / Aerial Embed Preview (Free, No API Key) */}
-                  <div className="rounded-xl overflow-hidden border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] h-36">
+                  {/* Clickable Live Street / Aerial Embed Preview (expands in-app!) */}
+                  <div className="relative rounded-xl overflow-hidden border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] h-36 group">
                     <iframe
                       title="Street preview"
                       src={`https://maps.google.com/maps?q=${customPin.lat},${customPin.lng}&t=k&z=18&output=embed`}
                       className="w-full h-full border-0"
                       loading="lazy"
                     />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedGmap({
+                          lat: customPin.lat,
+                          lng: customPin.lng,
+                          label: customPin.label,
+                          mode: 'satellite',
+                        })
+                      }
+                      className="absolute top-2 right-2 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)] inline-flex items-center gap-1 cursor-pointer shadow"
+                    >
+                      <Maximize2 className="w-2.5 h-2.5" /> Expand
+                    </button>
                   </div>
 
                   <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                    Zoom in to inspect individual streets and buildings, open real 360° Street View,
-                    or save this place to your Larga travel passport.
+                    Expand the embedded Google Maps view right inside Larga, or save this place to
+                    your travel passport.
                   </p>
 
                   <div className="space-y-2">
-                    <a
-                      href={openStreetViewUrl(customPin.lat, customPin.lng)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="larga-btn-primary w-full py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedGmap({
+                          lat: customPin.lat,
+                          lng: customPin.lng,
+                          label: customPin.label,
+                          mode: 'satellite',
+                        })
+                      }
+                      className="larga-btn-primary w-full py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open 360° Street View
-                    </a>
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      Expand Street Map Here
+                    </button>
                     <button
                       type="button"
                       onClick={handleSaveCustomPinToMap}
@@ -759,6 +804,60 @@ export const ExplorePage: React.FC = () => {
                 </div>
               )
             )}
+          </div>
+        )}
+        {/* In-App Expanded Embedded Google Maps Overlay (Stays inside Larga — No New Tab!) */}
+        {expandedGmap && (
+          <div className="absolute inset-0 z-[500] bg-[var(--bg-surface)] flex flex-col">
+            <div className="px-4 py-3 border-b-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setExpandedGmap(null)}
+                  className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Larga Map
+                </button>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                    {expandedGmap.label}
+                  </div>
+                  <div className="font-mono-code text-[11px] text-[var(--text-muted)]">
+                    {expandedGmap.lat.toFixed(5)}, {expandedGmap.lng.toFixed(5)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <PillToggle
+                  size="sm"
+                  value={expandedGmap.mode}
+                  onChange={(m) => setExpandedGmap((prev) => (prev ? { ...prev, mode: m } : null))}
+                  options={[
+                    { value: 'satellite', label: 'Satellite' },
+                    { value: 'roadmap', label: 'Streets' },
+                  ]}
+                />
+                <a
+                  href={openStreetViewUrl(expandedGmap.lat, expandedGmap.lng)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="larga-btn-primary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  360° Pano <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+
+            <iframe
+              title={`Google Maps — ${expandedGmap.label}`}
+              src={`https://maps.google.com/maps?q=${expandedGmap.lat},${expandedGmap.lng}&t=${
+                expandedGmap.mode === 'satellite' ? 'k' : 'm'
+              }&z=18&output=embed`}
+              className="w-full flex-1 border-0"
+              allowFullScreen
+            />
           </div>
         )}
       </div>
