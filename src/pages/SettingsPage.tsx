@@ -24,6 +24,7 @@ import type { CurrencyCode, LanguageCode } from '../types/larga';
 import {
   ConfirmDialog,
   LargaSelect,
+  Modal,
   ToggleSwitch,
 } from '../components/ui/Primitives';
 import { compressAvatarFile, type LargaAccount } from '../utils/accounts';
@@ -90,11 +91,13 @@ export const SettingsPage: React.FC = () => {
   const [confirmSaveBioOpen, setConfirmSaveBioOpen] = useState(false);
   const [pendingSwitchAcct, setPendingSwitchAcct] = useState<LargaAccount | null>(null);
   const [switchingOverlayAcct, setSwitchingOverlayAcct] = useState<LargaAccount | null>(null);
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState<string | null>(null);
+  const [confirmRemoveAvatarOpen, setConfirmRemoveAvatarOpen] = useState(false);
 
   const handleSettingsAvatarUpload = async (file: File) => {
     try {
       const dataUrl = await compressAvatarFile(file);
-      updateProfile({ avatarUrl: dataUrl });
+      setPendingAvatarPreview(dataUrl);
     } catch {
       pushToast({
         title: 'Could not load profile picture',
@@ -304,7 +307,7 @@ export const SettingsPage: React.FC = () => {
                         {profile.avatarUrl && (
                           <button
                             type="button"
-                            onClick={() => updateProfile({ avatarUrl: undefined })}
+                            onClick={() => setConfirmRemoveAvatarOpen(true)}
                             className="larga-btn-secondary px-2 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <X className="w-3 h-3" />
@@ -856,6 +859,77 @@ export const SettingsPage: React.FC = () => {
           { label: 'Account', value: profile.name },
           { label: 'Email', value: currentAccount?.email || profile.username },
         ]}
+      />
+
+      {/* Branded Profile Photo Preview & Confirmation Card */}
+      <Modal
+        open={Boolean(pendingAvatarPreview)}
+        onClose={() => setPendingAvatarPreview(null)}
+        title={profile.avatarUrl ? 'Change Profile Photo?' : 'Set Profile Photo?'}
+        subtitle="Preview how your new photo will look on your Digital Travel Passport and sidebar."
+        maxWidthClass="max-w-sm"
+      >
+        {pendingAvatarPreview && (
+          <div className="space-y-5 text-xs">
+            <div className="flex items-center justify-center gap-4 py-2">
+              <div className="flex flex-col items-center gap-1.5">
+                <div className="w-16 h-16 rounded-2xl bg-[var(--bg-elevated)] border-2 border-[var(--border-hairline)] flex items-center justify-center font-sketch text-xl font-bold overflow-hidden opacity-70">
+                  {profile.avatarUrl ? (
+                    <img src={profile.avatarUrl} alt="Current" className="w-full h-full object-cover" />
+                  ) : (
+                    profile.avatarInitials
+                  )}
+                </div>
+                <span className="text-[10px] font-mono-code text-[var(--text-muted)]">Current</span>
+              </div>
+              <span className="font-mono-code text-sm font-bold text-[var(--text-muted)]">→</span>
+              <div className="flex flex-col items-center gap-1.5">
+                <div className="w-20 h-20 rounded-2xl bg-[var(--pill-active-bg)] border-2 border-[var(--border-strong)] shadow-[3px_4px_0px_var(--border-hairline)] overflow-hidden">
+                  <img
+                    src={pendingAvatarPreview}
+                    alt="New preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <span className="text-[10px] font-mono-code font-bold text-[var(--text-primary)]">
+                  New Photo
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-hairline)]">
+              <button
+                type="button"
+                onClick={() => setPendingAvatarPreview(null)}
+                className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateProfile({ avatarUrl: pendingAvatarPreview });
+                  setPendingAvatarPreview(null);
+                }}
+                className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer"
+              >
+                Yes, Save Photo
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Branded Remove Profile Photo Confirmation Card */}
+      <ConfirmDialog
+        open={confirmRemoveAvatarOpen}
+        onClose={() => setConfirmRemoveAvatarOpen(false)}
+        onConfirm={() => updateProfile({ avatarUrl: undefined })}
+        actionType="delete"
+        badge="REMOVE PHOTO"
+        title="Remove profile photo?"
+        description="Your Travel Passport and sidebar will switch back to your monochrome initials badge."
+        confirmLabel="Yes, Remove Photo"
       />
 
       <ConfirmDialog
