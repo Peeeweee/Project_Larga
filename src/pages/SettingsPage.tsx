@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   RotateCcw,
   ShieldCheck,
@@ -14,6 +14,8 @@ import {
   KeyRound,
   UserPlus,
   Check,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode, LanguageCode } from '../types/larga';
@@ -72,8 +74,70 @@ export const SettingsPage: React.FC = () => {
     signOut,
     changePassword,
     deleteCurrentAccount,
+    exportAccountBackup,
+    importAccountBackup,
     pushToast,
   } = useLarga();
+
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingBackupImport, setPendingBackupImport] = useState<{
+    raw: string;
+    fileName: string;
+    tripsCount: number;
+    ticketsCount: number;
+    blocksCount: number;
+  } | null>(null);
+
+  const handleExportBackup = () => {
+    const json = exportAccountBackup();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const cleanHandle = profile.username.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'traveler';
+    a.href = url;
+    a.download = `larga-backup-${cleanHandle}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast({
+      title: 'Full Larga backup exported (.json)',
+      description: 'Includes all trips, tickets, pinned places, and your SHA-256 Travel Chain.',
+      variant: 'success',
+    });
+  };
+
+  const handlePickBackupFile = async (file: File) => {
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      const candidate = parsed?.state ? parsed.state : parsed;
+      if (
+        !candidate ||
+        !candidate.profile ||
+        !Array.isArray(candidate.journeys) ||
+        !Array.isArray(candidate.tickets)
+      ) {
+        pushToast({
+          title: 'Invalid backup file',
+          description: 'Please choose a valid Larga JSON backup exported from Settings.',
+          variant: 'warning',
+        });
+        return;
+      }
+      setPendingBackupImport({
+        raw,
+        fileName: file.name,
+        tripsCount: candidate.journeys.length,
+        ticketsCount: candidate.tickets.length,
+        blocksCount: Array.isArray(candidate.ledgerBlocks) ? candidate.ledgerBlocks.length : 0,
+      });
+    } catch {
+      pushToast({
+        title: 'Could not read backup file',
+        description: 'File is not valid JSON.',
+        variant: 'warning',
+      });
+    }
+  };
 
   const { settings, profile } = state;
   const [activeSection, setActiveSection] = useState<SettingsSection>('account');
@@ -581,6 +645,50 @@ export const SettingsPage: React.FC = () => {
                   Reset Demo Data
                 </button>
               </div>
+
+              {/* Full JSON Backup & Restore Portability */}
+              <div className="pt-5 border-t border-[var(--border-hairline)] space-y-3">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">
+                    Full Backup &amp; Data Portability (.json)
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Download or restore your complete Larga account — trips, tickets, pinned places,
+                    settings, and your entire SHA-256 Travel Chain.
+                  </div>
+                </div>
+
+                <input
+                  ref={backupInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handlePickBackupFile(file);
+                    e.target.value = '';
+                  }}
+                />
+
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleExportBackup}
+                    className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export Full Backup (.json)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => backupInputRef.current?.click()}
+                    className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Import Backup (.json)
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -603,6 +711,37 @@ export const SettingsPage: React.FC = () => {
           { label: 'Passport ID', value: profile.passportId },
           { label: 'Network', value: profile.walletNetwork },
         ]}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingBackupImport)}
+        onClose={() => setPendingBackupImport(null)}
+        onConfirm={() => {
+          if (!pendingBackupImport) return;
+          const res = importAccountBackup(pendingBackupImport.raw);
+          if (!res.ok) {
+            pushToast({
+              title: 'Backup restore failed',
+              description: res.error,
+              variant: 'warning',
+            });
+          }
+          setPendingBackupImport(null);
+        }}
+        actionType="edit"
+        badge="RESTORE BACKUP"
+        title="Restore Larga Backup?"
+        description="Importing this JSON backup will replace your current account's trips, tickets, pinned places, and SHA-256 Travel Chain with the backup contents."
+        confirmLabel="Yes, Restore Backup"
+        details={
+          pendingBackupImport
+            ? [
+                { label: 'File', value: pendingBackupImport.fileName },
+                { label: 'Trips & Tickets', value: `${pendingBackupImport.tripsCount} trips · ${pendingBackupImport.ticketsCount} tickets` },
+                { label: 'SHA-256 Chain', value: `${pendingBackupImport.blocksCount} blocks` },
+              ]
+            : undefined
+        }
       />
 
       <ConfirmDialog
