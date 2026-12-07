@@ -109,12 +109,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <button
           type="button"
           onClick={() => handleSelectPage('scan')}
-          className="flex items-center gap-2 text-left cursor-pointer"
+          className="flex items-center text-left cursor-pointer"
         >
           <LargaLogo size="sm" animated />
-          <span className="font-sketch text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-none">
-            Larga!
-          </span>
         </button>
         <button
           type="button"

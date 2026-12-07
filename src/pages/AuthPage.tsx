@@ -94,12 +94,7 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
       {/* Minimal Branded Top Bar */}
       <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="flex items-center gap-2">
-          <LargaLogo size="sm" animated />
-          <span className="font-sketch text-2xl font-bold tracking-tight leading-none">
-            Larga!
-          </span>
-        </div>
+        <LargaLogo size="md" animated />
 
         <div className="flex items-center gap-2">
           {onReplayIntro && (
