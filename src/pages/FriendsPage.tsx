@@ -45,7 +45,9 @@ export const FriendsPage: React.FC = () => {
   const pendingRequests = state.friends.filter((f) => f.status === 'pending_incoming');
 
   const [mainTab, setMainTab] = useState<'compare' | 'trips' | 'feed'>('compare');
-  const [selectedFriendId, setSelectedFriendId] = useState<string>(activeFriends[0]?.id || '');
+  const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>(
+    activeFriends[0] ? [activeFriends[0].id] : []
+  );
   const [diffView, setDiffView] = useState<'common' | 'onlyMe' | 'onlyFriend'>('common');
 
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -61,24 +63,69 @@ export const FriendsPage: React.FC = () => {
   const [tripCost, setTripCost] = useState('2500');
   const [tripNotes, setTripNotes] = useState('');
 
-  const selectedFriend =
-    activeFriends.find((f) => f.id === selectedFriendId) || activeFriends[0] || null;
+  const selectedFriends = useMemo(() => {
+    const valid = activeFriends.filter((f) => selectedFriendIds.includes(f.id));
+    if (valid.length > 0) return valid;
+    return activeFriends[0] ? [activeFriends[0]] : [];
+  }, [activeFriends, selectedFriendIds]);
+
+  const toggleSelectFriend = (id: string) => {
+    setSelectedFriendIds((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length <= 1) return prev; // keep at least 1 selected
+        return prev.filter((x) => x !== id);
+      }
+      return [...prev, id];
+    });
+  };
+
+  const isMultiCompare = selectedFriends.length > 1;
+  const primaryFriend = selectedFriends[0] || null;
+  const friendFirstName = primaryFriend ? primaryFriend.name.split(' ')[0] : '';
 
   const comparison = useMemo(() => {
-    if (!selectedFriend) return null;
+    if (selectedFriends.length === 0) return null;
     const myVisited = new Set(state.destinations.filter((d) => d.visited).map((d) => d.id));
-    const friendVisited = new Set(selectedFriend.visitedDestinationIds);
+    const friendSets = selectedFriends.map((f) => new Set(f.visitedDestinationIds));
 
-    const common = state.destinations.filter((d) => myVisited.has(d.id) && friendVisited.has(d.id));
-    const onlyMe = state.destinations.filter((d) => myVisited.has(d.id) && !friendVisited.has(d.id));
-    const onlyFriend = state.destinations.filter(
-      (d) => !myVisited.has(d.id) && friendVisited.has(d.id)
+    // "All of Us" (intersection of you + every selected friend)
+    const common = state.destinations.filter(
+      (d) => myVisited.has(d.id) && friendSets.every((s) => s.has(d.id))
     );
-    const unionCount = common.length + onlyMe.length + onlyFriend.length;
-    const matchPct = unionCount > 0 ? Math.round((common.length / unionCount) * 100) : 0;
+    // "Only You" (you visited, none of the selected friends visited)
+    const onlyMe = state.destinations.filter(
+      (d) => myVisited.has(d.id) && friendSets.every((s) => !s.has(d.id))
+    );
+    // "Friends Only" (you haven't visited, at least 1 selected friend visited)
+    const onlyFriend = state.destinations.filter(
+      (d) => !myVisited.has(d.id) && friendSets.some((s) => s.has(d.id))
+    );
 
-    return { common, onlyMe, onlyFriend, matchPct };
-  }, [selectedFriend, state.destinations]);
+    // Combined friend visited IDs for Shared Map (respecting each friend's showMap privacy)
+    const mapFriendVisitedIds = Array.from(
+      new Set(
+        selectedFriends
+          .filter((f) => f.shareSettings.showMap)
+          .flatMap((f) => f.visitedDestinationIds)
+      )
+    );
+    const anyMapShared = selectedFriends.some((f) => f.shareSettings.showMap);
+
+    const anyVisitedUnion = state.destinations.filter(
+      (d) => myVisited.has(d.id) || friendSets.some((s) => s.has(d.id))
+    ).length;
+    const matchPct =
+      anyVisitedUnion > 0 ? Math.round((common.length / anyVisitedUnion) * 100) : 0;
+
+    return {
+      common,
+      onlyMe,
+      onlyFriend,
+      matchPct,
+      mapFriendVisitedIds,
+      anyMapShared,
+    };
+  }, [selectedFriends, state.destinations]);
 
   const handleAddFriend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +147,7 @@ export const FriendsPage: React.FC = () => {
       date: tripDate,
       mode: tripMode,
       estimatedCostPhp: Number(tripCost) || 0,
-      participantIds: selectedFriend ? [selectedFriend.id] : [],
+      participantIds: selectedFriends.map((f) => f.id),
       notes: tripNotes.trim(),
     });
     setTripTitle('');
@@ -108,8 +155,6 @@ export const FriendsPage: React.FC = () => {
     setTripModalOpen(false);
     setMainTab('trips');
   };
-
-  const friendFirstName = selectedFriend ? selectedFriend.name.split(' ')[0] : '';
 
   const activeDiffList = comparison
     ? diffView === 'common'
@@ -202,83 +247,145 @@ export const FriendsPage: React.FC = () => {
       {/* TAB 1: FOCUSED COMPARE STUDIO */}
       {mainTab === 'compare' && (
         <div className="space-y-5">
-          {/* Compact Friend Picker Strip */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {activeFriends.map((f) => {
-              const active = f.id === selectedFriend?.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setSelectedFriendId(f.id)}
-                  className={`shrink-0 inline-flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full border-[1.5px] transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)] shadow-[1.5px_2px_0px_var(--border-hairline)]'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
-                  }`}
-                >
-                  <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-extrabold ${
+          {/* Multi-Select Friend Picker Strip (Click 1 or more friends to compare!) */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {activeFriends.map((f) => {
+                const active = selectedFriends.some((sf) => sf.id === f.id);
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => toggleSelectFriend(f.id)}
+                    className={`shrink-0 inline-flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full border-[1.5px] transition-all cursor-pointer ${
                       active
-                        ? 'bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)]'
-                        : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                        ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)] shadow-[1.5px_2px_0px_var(--border-hairline)]'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
                     }`}
                   >
-                    {f.avatarInitials}
-                  </span>
-                  <span className="text-xs font-bold">{f.name}</span>
-                </button>
-              );
-            })}
+                    <span
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-extrabold ${
+                        active
+                          ? 'bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)]'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {f.avatarInitials}
+                    </span>
+                    <span className="text-xs font-bold">{f.name}</span>
+                    {active && isMultiCompare && <Check className="w-3 h-3 opacity-80" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeFriends.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedFriends.length === activeFriends.length) {
+                    setSelectedFriendIds([activeFriends[0].id]);
+                  } else {
+                    setSelectedFriendIds(activeFriends.map((f) => f.id));
+                  }
+                }}
+                className="text-xs font-bold underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+              >
+                {selectedFriends.length === activeFriends.length
+                  ? 'Reset to 1 friend'
+                  : `Compare all (${activeFriends.length})`}
+              </button>
+            )}
           </div>
 
-          {selectedFriend && comparison ? (
+          {primaryFriend && comparison ? (
             <div className="space-y-5">
-              {/* Compact Full-Width Inverted Black "Travel Match" Hero Banner */}
+              {/* Compact Full-Width Inverted Black "Travel Match" Hero Banner (1-on-1 OR Group!) */}
               <div className="rounded-3xl p-5 sm:p-6 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="flex items-center -space-x-2.5 shrink-0">
                     <span className="w-11 h-11 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-sm font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]">
                       {state.profile.avatarInitials}
                     </span>
-                    <span className="w-11 h-11 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-sm font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]">
-                      {selectedFriend.avatarInitials}
-                    </span>
+                    {selectedFriends.slice(0, 3).map((sf) => (
+                      <span
+                        key={sf.id}
+                        className="w-11 h-11 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-sm font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]"
+                      >
+                        {sf.avatarInitials}
+                      </span>
+                    ))}
+                    {selectedFriends.length > 3 && (
+                      <span className="w-11 h-11 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-xs font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]">
+                        +{selectedFriends.length - 3}
+                      </span>
+                    )}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="font-sketch text-3xl font-bold leading-none">
-                        You × {selectedFriend.name}
+                        {isMultiCompare
+                          ? `You × ${selectedFriends.length} Friends`
+                          : `You × ${primaryFriend.name}`}
                       </h2>
                       <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-full border border-current/30">
-                        {comparison.matchPct}% Match
+                        {comparison.matchPct}% {isMultiCompare ? 'Squad Overlap' : 'Match'}
                       </span>
                     </div>
-                    <p className="text-xs opacity-80 mt-1 line-clamp-1">{selectedFriend.bio}</p>
+                    <p className="text-xs opacity-80 mt-1 line-clamp-1">
+                      {isMultiCompare
+                        ? `Comparing with ${selectedFriends.map((f) => f.name.split(' ')[0]).join(', ')} · click pills above to add or remove.`
+                        : primaryFriend.bio}
+                    </p>
                   </div>
                 </div>
 
                 {/* Inline Stats + Actions */}
                 <div className="flex items-center gap-4 flex-wrap lg:justify-end">
-                  {selectedFriend.shareSettings.showStats ? (
+                  {isMultiCompare ? (
+                    <div className="flex items-center gap-4 text-xs border-t lg:border-t-0 lg:border-l border-current/20 pt-3 lg:pt-0 lg:pl-5">
+                      <div>
+                        <div className="text-[10px] uppercase opacity-70">All Visited</div>
+                        <div className="font-mono-code font-bold">
+                          {comparison.common.length} places
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase opacity-70">Squad Distance</div>
+                        <div className="font-mono-code font-bold">
+                          {formatDistance(
+                            selectedFriends
+                              .filter((f) => f.shareSettings.showStats)
+                              .reduce((acc, f) => acc + f.totalDistanceKm, metrics.totalDistanceKm)
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase opacity-70">Friends Only</div>
+                        <div className="font-mono-code font-bold">
+                          {comparison.onlyFriend.length} new stops
+                        </div>
+                      </div>
+                    </div>
+                  ) : primaryFriend.shareSettings.showStats ? (
                     <div className="flex items-center gap-4 text-xs border-t lg:border-t-0 lg:border-l border-current/20 pt-3 lg:pt-0 lg:pl-5">
                       <div>
                         <div className="text-[10px] uppercase opacity-70">Trips</div>
                         <div className="font-mono-code font-bold">
-                          {metrics.totalJourneys} / {selectedFriend.totalJourneys}
+                          {metrics.totalJourneys} / {primaryFriend.totalJourneys}
                         </div>
                       </div>
                       <div>
                         <div className="text-[10px] uppercase opacity-70">Distance</div>
                         <div className="font-mono-code font-bold">
-                          {formatDistance(selectedFriend.totalDistanceKm)}
+                          {formatDistance(primaryFriend.totalDistanceKm)}
                         </div>
                       </div>
                       <div>
                         <div className="text-[10px] uppercase opacity-70">Top Mode</div>
                         <div className="font-bold inline-flex items-center gap-1">
-                          <ModeIcon mode={selectedFriend.favoriteMode} className="w-3.5 h-3.5" />
-                          {TRANSPORT_MODE_META[selectedFriend.favoriteMode].shortLabel}
+                          <ModeIcon mode={primaryFriend.favoriteMode} className="w-3.5 h-3.5" />
+                          {TRANSPORT_MODE_META[primaryFriend.favoriteMode].shortLabel}
                         </div>
                       </div>
                     </div>
@@ -296,14 +403,16 @@ export const FriendsPage: React.FC = () => {
                     >
                       <Plus className="w-3.5 h-3.5" /> Plan Together
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => removeFriend(selectedFriend.id)}
-                      className="p-2 rounded-full border border-current/30 hover:bg-current/10 cursor-pointer opacity-80 hover:opacity-100"
-                      title="Remove friend"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {!isMultiCompare && (
+                      <button
+                        type="button"
+                        onClick={() => removeFriend(primaryFriend.id)}
+                        className="p-2 rounded-full border border-current/30 hover:bg-current/10 cursor-pointer opacity-80 hover:opacity-100"
+                        title="Remove friend"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -315,11 +424,14 @@ export const FriendsPage: React.FC = () => {
                   <div className="flex items-center gap-1.5 flex-wrap pb-3 border-b border-[var(--border-hairline)]">
                     {(
                       [
-                        { id: 'common', label: `Both (${comparison.common.length})` },
+                        {
+                          id: 'common',
+                          label: `${isMultiCompare ? 'All of Us' : 'Both'} (${comparison.common.length})`,
+                        },
                         { id: 'onlyMe', label: `Only You (${comparison.onlyMe.length})` },
                         {
                           id: 'onlyFriend',
-                          label: `Only ${friendFirstName} (${comparison.onlyFriend.length})`,
+                          label: `${isMultiCompare ? 'Friends Only' : `Only ${friendFirstName}`} (${comparison.onlyFriend.length})`,
                         },
                       ] as const
                     ).map((t) => {
@@ -347,29 +459,49 @@ export const FriendsPage: React.FC = () => {
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
-                      {activeDiffList.map((d) => (
-                        <button
-                          key={d.id}
-                          type="button"
-                          onClick={() => focusDestinationOnMap(d.id)}
-                          className="w-full larga-elevated rounded-2xl px-3.5 py-3 text-left hover:border-[var(--border-strong)] transition-colors flex items-center justify-between gap-2 cursor-pointer group"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-8 h-8 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
-                              <MapPin className="w-3.5 h-3.5" />
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-[var(--text-primary)] truncate">
-                                {d.name}
-                              </div>
-                              <div className="text-[11px] text-[var(--text-muted)] truncate">
-                                {d.province}, {d.country}
+                      {activeDiffList.map((d) => {
+                        const visitedByWhichFriends = selectedFriends.filter((f) =>
+                          f.visitedDestinationIds.includes(d.id)
+                        );
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => focusDestinationOnMap(d.id)}
+                            className="w-full larga-elevated rounded-2xl px-3.5 py-3 text-left hover:border-[var(--border-strong)] transition-colors flex items-center justify-between gap-2 cursor-pointer group"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-8 h-8 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+                                <MapPin className="w-3.5 h-3.5" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                                  {d.name}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-muted)] truncate">
+                                  {d.province}, {d.country}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                          <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] shrink-0" />
-                        </button>
-                      ))}
+                            <div className="flex items-center gap-2 shrink-0">
+                              {isMultiCompare && visitedByWhichFriends.length > 0 && (
+                                <div className="flex items-center -space-x-1">
+                                  {visitedByWhichFriends.map((vf) => (
+                                    <span
+                                      key={vf.id}
+                                      title={vf.name}
+                                      className="w-5 h-5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[9px] font-extrabold flex items-center justify-center"
+                                    >
+                                      {vf.avatarInitials}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-primary)]" />
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -382,31 +514,33 @@ export const FriendsPage: React.FC = () => {
                     </span>
                     <div className="flex items-center gap-3 text-[11px] font-semibold text-[var(--text-secondary)]">
                       <span className="inline-flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" /> Both
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />{' '}
+                        {isMultiCompare ? 'Shared' : 'Both'}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <span className="w-2 h-2 rounded-full bg-sky-500" /> You
                       </span>
                       <span className="inline-flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-violet-500" /> {friendFirstName}
+                        <span className="w-2 h-2 rounded-full bg-violet-500" />{' '}
+                        {isMultiCompare ? 'Friends' : friendFirstName}
                       </span>
                     </div>
                   </div>
 
-                  {selectedFriend.shareSettings.showMap ? (
+                  {comparison.anyMapShared ? (
                     <TravelMap
                       destinations={state.destinations}
                       theme={state.settings.theme}
                       zoomPreset="national"
                       showRoutes={false}
                       heightClass="h-[320px]"
-                      friendVisitedIds={selectedFriend.visitedDestinationIds}
-                      friendName={friendFirstName}
+                      friendVisitedIds={comparison.mapFriendVisitedIds}
+                      friendName={isMultiCompare ? 'your selected friends' : friendFirstName}
                     />
                   ) : (
                     <div className="larga-elevated rounded-2xl p-12 text-center text-xs text-[var(--text-secondary)] flex-1 flex flex-col items-center justify-center">
                       <Lock className="w-5 h-5 mb-2 text-[var(--text-muted)]" />
-                      {selectedFriend.name} has disabled shared map visibility.
+                      Selected friends have disabled shared map visibility.
                     </div>
                   )}
                 </div>
