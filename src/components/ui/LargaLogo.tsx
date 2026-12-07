@@ -6,73 +6,66 @@ interface LargaLogoProps {
 }
 
 /**
- * Official Larga! Ticket-Passport Brand Mark:
- * Rounded paper-and-ink ticket card with side perforation notches,
- * corner marks, astrolabe L! crest, and Larga! wordmark inside.
+ * Clean, iconic Larga! Ticket Brand Logo:
+ * Crisp single-path notched paper-and-ink ticket with tactile offset shadow
+ * and bold Larga! lettering centered inside.
  */
-export const LargaLogo: React.FC<LargaLogoProps> = ({ size = 'sm', animated = false }) => {
-  const isMd = size === 'md';
+export const LargaLogo: React.FC<LargaLogoProps> = ({ size = 'sm' }) => {
+  const dims = size === 'md' ? 'h-10 w-[124px]' : 'h-9 w-[112px]';
   return (
-    <span
-      className={`relative inline-flex items-center gap-2 rounded-xl border-[1.75px] border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[2px_2.5px_0px_var(--border-hairline)] overflow-hidden shrink-0 ${
-        isMd ? 'px-3 py-1.5' : 'px-2.5 py-1'
-      }`}
-    >
-      {/* Subtle ticket side notches */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-strong)]"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-1.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-strong)]"
-      />
-
-      {/* Astrolabe Compass L! Crest */}
-      <span
-        className={`relative inline-flex items-center justify-center shrink-0 ${
-          isMd ? 'w-8 h-8' : 'w-7 h-7'
-        }`}
+    <span className={`inline-flex items-center shrink-0 select-none ${dims}`}>
+      <svg
+        viewBox="0 0 136 44"
+        className="w-full h-full overflow-visible"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-label="Larga!"
       >
-        <svg
-          viewBox="0 0 64 64"
-          className={`absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-55 ${
-            animated ? 'animate-[spin_22s_linear_infinite]' : ''
-          }`}
-          fill="none"
-          aria-hidden="true"
+        {/* Tactile offset shadow */}
+        <path
+          d="M12 5 H126 C130.5 5 134 8.5 134 13 V17.5 C130.5 17.5 128 20 128 23.5 C128 27 130.5 29.5 134 29.5 V34 C134 38.5 130.5 42 126 42 H12 C7.5 42 4 38.5 4 34 V29.5 C7.5 29.5 10 27 10 23.5 C10 20 7.5 17.5 4 17.5 V13 C4 8.5 7.5 5 12 5 Z"
+          fill="var(--border-hairline)"
+        />
+        {/* Crisp Notched Ticket Body */}
+        <path
+          d="M10 3 H124 C128.5 3 132 6.5 132 11 V15.5 C128.5 15.5 126 18 126 21.5 C126 25 128.5 27.5 132 27.5 V32 C132 36.5 128.5 40 124 40 H10 C5.5 40 2 36.5 2 32 V27.5 C5.5 27.5 8 25 8 21.5 C8 18 5.5 15.5 2 15.5 V11 C2 6.5 5.5 3 10 3 Z"
+          fill="var(--pill-active-bg)"
+          stroke="var(--border-strong)"
+          strokeWidth="2"
+        />
+        {/* Subtle inner ticket stub dashed line on the right */}
+        <line
+          x1="104"
+          y1="8"
+          x2="104"
+          y2="35"
+          stroke="var(--pill-active-fg)"
+          strokeWidth="1.2"
+          strokeDasharray="2.5 2.5"
+          opacity="0.35"
+        />
+        {/* Crisp Larga! wordmark */}
+        <text
+          x="55"
+          y="28"
+          textAnchor="middle"
+          fill="var(--pill-active-fg)"
+          style={{
+            fontFamily: "'Patrick Hand', cursive",
+            fontSize: '23px',
+            fontWeight: 700,
+            letterSpacing: '0.2px',
+          }}
         >
-          <circle
-            cx="32"
-            cy="32"
-            r="29"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeDasharray="3.5 4"
-          />
-          <circle cx="32" cy="3" r="2.2" fill="currentColor" />
-          <circle cx="61" cy="32" r="1.7" fill="currentColor" />
-          <circle cx="32" cy="61" r="2.2" fill="currentColor" />
-          <circle cx="3" cy="32" r="1.7" fill="currentColor" />
-        </svg>
-        <span
-          className={`relative rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold leading-none ${
-            isMd ? 'w-5.5 h-5.5 text-xs' : 'w-5 h-5 text-[11px]'
-          }`}
-        >
-          L!
-        </span>
-      </span>
-
-      {/* Dashed ticket divider + Larga! wordmark */}
-      <span className="h-4 border-l border-dashed border-[var(--border-strong)]/40" aria-hidden="true" />
-      <span
-        className={`font-sketch font-bold tracking-tight text-[var(--text-primary)] leading-none pr-0.5 ${
-          isMd ? 'text-2xl' : 'text-xl'
-        }`}
-      >
-        <span className="ink-highlight">Larga!</span>
-      </span>
+          Larga!
+        </text>
+        {/* Minimal barcode ticks on right stub */}
+        <g stroke="var(--pill-active-fg)" strokeLinecap="round" opacity="0.65">
+          <line x1="111" y1="13" x2="111" y2="30" strokeWidth="1.6" />
+          <line x1="115" y1="13" x2="115" y2="30" strokeWidth="1" />
+          <line x1="118.5" y1="13" x2="118.5" y2="30" strokeWidth="1.8" />
+        </g>
+      </svg>
     </span>
   );
 };
