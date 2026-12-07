@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useCall
 import type {
   AchievementMetric,
   AppSettings,
+  CurrencyCode,
   Destination,
   Friend,
   Journey,
@@ -23,8 +24,20 @@ import {
   mintSimulatedTicketProof,
 } from '../utils/blockchain';
 import { connectPolygonWallet } from '../utils/polygonClient';
-
-const STORAGE_KEY = 'larga_platform_state_v2';
+import {
+  createDemoAccountRecord,
+  createFreshStateForNewAccount,
+  DEMO_ACCOUNT_ID,
+  getAccountStateStorageKey,
+  hashPassword,
+  loadAccounts,
+  loadActiveAccountId,
+  loadStateForAccount,
+  saveAccounts,
+  saveActiveAccountId,
+  saveStateForAccount,
+  type LargaAccount,
+} from '../utils/accounts';
 
 export interface DerivedMetrics {
   totalDestinationsVisited: number;
@@ -129,26 +142,63 @@ interface LargaContextValue {
 
   // Challenges
   toggleJoinChallenge: (challengeId: string) => void;
+
+  // Accounts & Authentication
+  accounts: LargaAccount[];
+  currentAccount: LargaAccount | null;
+  isAuthenticated: boolean;
+  authScreenMode: 'login' | 'signup';
+  openAuthScreen: (mode?: 'login' | 'signup') => void;
+  loginWithCredentials: (
+    identifier: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  loginAsDemo: () => void;
+  loginWithPolygonWallet: () => Promise<{ ok: boolean; error?: string }>;
+  registerAccount: (params: {
+    name: string;
+    email: string;
+    username: string;
+    password: string;
+    homeCity: string;
+    currency: CurrencyCode;
+    monthlyBudgetPhp: number;
+    includeSampleTrips: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  switchAccount: (accountId: string) => void;
+  signOut: () => void;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  deleteCurrentAccount: () => void;
 }
 
 const LargaContext = createContext<LargaContextValue | null>(null);
 
-function loadPersistedState(): LargaState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw) as LargaState;
-    if (!parsed || !Array.isArray(parsed.destinations) || !Array.isArray(parsed.journeys)) {
-      return createInitialState();
-    }
-    return parsed;
-  } catch {
-    return createInitialState();
-  }
-}
-
 export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<LargaState>(() => loadPersistedState());
+  const [accounts, setAccounts] = useState<LargaAccount[]>(() => loadAccounts());
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(() => {
+    const initialAccounts = loadAccounts();
+    const savedId = loadActiveAccountId();
+    if (!savedId) return null;
+    return initialAccounts.some((a) => a.id === savedId) ? savedId : initialAccounts[0]?.id ?? null;
+  });
+  const [authScreenMode, setAuthScreenMode] = useState<'login' | 'signup'>('login');
+
+  const currentAccount = useMemo(
+    () => (activeAccountId ? accounts.find((a) => a.id === activeAccountId) ?? null : null),
+    [accounts, activeAccountId]
+  );
+  const isAuthenticated = Boolean(currentAccount);
+
+  const [state, setState] = useState<LargaState>(() => {
+    const initialAccounts = loadAccounts();
+    const savedId = loadActiveAccountId();
+    const target =
+      (savedId ? initialAccounts.find((a) => a.id === savedId) : null) || initialAccounts[0];
+    return target ? loadStateForAccount(target) : createInitialState();
+  });
   const [activePage, setActivePage] = useState<PageId>('scan');
   const [focusedDestinationId, setFocusedDestinationId] = useState<string | null>(null);
   const [exploreInitialTab, setExploreInitialTab] = useState<'map' | 'discover'>('map');
@@ -177,39 +227,47 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [state.settings.theme]);
 
-  // Persist to localStorage
+  // Persist accounts registry & active session
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore quota errors
-    }
-  }, [state]);
+    saveAccounts(accounts);
+  }, [accounts]);
 
-  // Initialize real SHA-256 Genesis + initial blocks if ledgerBlocks is empty
+  useEffect(() => {
+    saveActiveAccountId(activeAccountId);
+  }, [activeAccountId]);
+
+  // Persist current account state to its isolated localStorage slot
+  useEffect(() => {
+    if (!activeAccountId) return;
+    saveStateForAccount(activeAccountId, state);
+  }, [activeAccountId, state]);
+
+  // Initialize real SHA-256 Genesis (+ demo blocks only if account has sample data)
   useEffect(() => {
     if (state.ledgerBlocks && state.ledgerBlocks.length > 0) return;
     let cancelled = false;
     (async () => {
       let chain: LargaBlock[] = [await createGenesisBlock(state.profile.walletAddress)];
-      chain = await appendChainedBlock(chain, {
-        eventType: 'TICKET_ISSUED',
-        summary: 'Ticket LRG-2026-8841 · Davao City → Cagayan de Oro City',
-        payload: 'LRG-2026-8841|PHP685',
-        ownerAddress: state.profile.walletAddress,
-      });
-      chain = await appendChainedBlock(chain, {
-        eventType: 'VISIT_CONFIRMED',
-        summary: 'Visit confirmed · Manila, Philippines',
-        payload: 'manila|2026-11-18',
-        ownerAddress: state.profile.walletAddress,
-      });
-      chain = await appendChainedBlock(chain, {
-        eventType: 'BADGE_STAMPED',
-        summary: 'Badge stamped · Island Hopper (IH-03)',
-        payload: 'BADGE-IH-03',
-        ownerAddress: state.profile.walletAddress,
-      });
+      if (state.tickets.length > 0 || state.journeys.length > 0) {
+        chain = await appendChainedBlock(chain, {
+          eventType: 'TICKET_ISSUED',
+          summary: 'Ticket LRG-2026-8841 · Davao City → Cagayan de Oro City',
+          payload: 'LRG-2026-8841|PHP685',
+          ownerAddress: state.profile.walletAddress,
+        });
+        chain = await appendChainedBlock(chain, {
+          eventType: 'VISIT_CONFIRMED',
+          summary: 'Visit confirmed · Manila, Philippines',
+          payload: 'manila|2026-11-18',
+          ownerAddress: state.profile.walletAddress,
+        });
+        chain = await appendChainedBlock(chain, {
+          eventType: 'BADGE_STAMPED',
+          summary: 'Badge stamped · Island Hopper (IH-03)',
+          payload: 'BADGE-IH-03',
+          ownerAddress: state.profile.walletAddress,
+        });
+      }
       if (!cancelled) {
         setState((prev) =>
           prev.ledgerBlocks && prev.ledgerBlocks.length > 0
@@ -221,7 +279,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       cancelled = true;
     };
-  }, [state.ledgerBlocks, state.profile.walletAddress]);
+  }, [state.ledgerBlocks, state.profile.walletAddress, state.tickets.length, state.journeys.length]);
 
   const recordChainEvent = useCallback(
     (eventType: LargaBlockEventType, summary: string, payload: string) => {
@@ -458,13 +516,32 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }));
   }, []);
 
-  const updateProfile = useCallback((patch: Partial<UserProfile>) => {
-    setState((prev) => ({
-      ...prev,
-      profile: { ...prev.profile, ...patch },
-    }));
-    pushToast({ title: 'Profile updated', variant: 'success' });
-  }, [pushToast]);
+  const updateProfile = useCallback(
+    (patch: Partial<UserProfile>) => {
+      setState((prev) => ({
+        ...prev,
+        profile: { ...prev.profile, ...patch },
+      }));
+      if (activeAccountId) {
+        setAccounts((prev) =>
+          prev.map((a) =>
+            a.id === activeAccountId
+              ? {
+                  ...a,
+                  name: patch.name ?? a.name,
+                  username: patch.username ?? a.username,
+                  homeCity: patch.homeCity ?? a.homeCity,
+                  avatarInitials: patch.avatarInitials ?? a.avatarInitials,
+                  walletAddress: patch.walletAddress ?? a.walletAddress,
+                }
+              : a
+          )
+        );
+      }
+      pushToast({ title: 'Profile updated', variant: 'success' });
+    },
+    [activeAccountId, pushToast]
+  );
 
   const toggleWalletConnection = useCallback(() => {
     setState((prev) => {
@@ -507,14 +584,14 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [pushToast]);
 
   const resetDemoData = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(getAccountStateStorageKey(activeAccountId || DEMO_ACCOUNT_ID));
     setState(createInitialState());
     pushToast({
       title: 'Demo data restored',
       description: 'All Philippine sample journeys, tickets, and destinations have been reset.',
       variant: 'info',
     });
-  }, [pushToast]);
+  }, [activeAccountId, pushToast]);
 
   const confirmVisit = useCallback(
     (destinationId: string, visited: boolean) => {
@@ -1080,6 +1157,271 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setPendingOpenLogTrip(false);
   }, []);
 
+  // --- Accounts & Multi-User Authentication ---
+  const openAuthScreen = useCallback((mode: 'login' | 'signup' = 'login') => {
+    setAuthScreenMode(mode);
+    setActiveAccountId(null);
+  }, []);
+
+  const switchAccount = useCallback(
+    (accountId: string) => {
+      const target = accounts.find((a) => a.id === accountId);
+      if (!target) return;
+      const loaded = loadStateForAccount(target);
+      setState(loaded);
+      setActiveAccountId(target.id);
+      setActivePage('dashboard');
+      pushToast({
+        title: `Switched to ${target.name}`,
+        description: `${target.username} · Travel Passport loaded.`,
+        variant: 'success',
+      });
+    },
+    [accounts, pushToast]
+  );
+
+  const loginAsDemo = useCallback(() => {
+    let demo = accounts.find((a) => a.id === DEMO_ACCOUNT_ID);
+    if (!demo) {
+      demo = createDemoAccountRecord();
+      setAccounts((prev) => [demo!, ...prev]);
+    }
+    const loaded = loadStateForAccount(demo);
+    setState(loaded);
+    setActiveAccountId(demo.id);
+    setActivePage('dashboard');
+    pushToast({
+      title: `Welcome back, ${demo.name}`,
+      description: 'Signed into Demo Traveler account.',
+      variant: 'success',
+    });
+  }, [accounts, pushToast]);
+
+  const loginWithCredentials = useCallback(
+    async (identifier: string, password: string): Promise<{ ok: boolean; error?: string }> => {
+      const cleanId = identifier.trim().toLowerCase();
+      if (!cleanId || !password) {
+        return { ok: false, error: 'Please enter your email or @username and password.' };
+      }
+      const match = accounts.find(
+        (a) =>
+          a.email.toLowerCase() === cleanId ||
+          a.username.toLowerCase() === cleanId ||
+          a.username.toLowerCase() === `@${cleanId}`
+      );
+      if (!match) {
+        return {
+          ok: false,
+          error: 'No account found with that email or username on this device.',
+        };
+      }
+
+      const demoDefaultValid =
+        match.isDemo && match.passwordHash === 'demo-paulo-default' && password === 'larga2026';
+      const hashed = await hashPassword(password, match.email);
+      if (!demoDefaultValid && hashed !== match.passwordHash) {
+        return { ok: false, error: 'Incorrect password. Please try again.' };
+      }
+
+      const loaded = loadStateForAccount(match);
+      setState(loaded);
+      setActiveAccountId(match.id);
+      setActivePage('dashboard');
+      pushToast({
+        title: `Welcome back, ${match.name}`,
+        description: `Signed in as ${match.username}.`,
+        variant: 'success',
+      });
+      return { ok: true };
+    },
+    [accounts, pushToast]
+  );
+
+  const loginWithPolygonWallet = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const { address } = await connectPolygonWallet();
+      const lower = address.toLowerCase();
+      const existing = accounts.find((a) => a.walletAddress?.toLowerCase() === lower);
+      if (existing) {
+        const loaded = loadStateForAccount(existing);
+        setState(loaded);
+        setActiveAccountId(existing.id);
+        setActivePage('dashboard');
+        pushToast({
+          title: `Signed in with Polygon Wallet`,
+          description: `${existing.name} (${address.slice(0, 6)}...${address.slice(-4)})`,
+          variant: 'success',
+        });
+        return { ok: true };
+      }
+
+      // Auto-provision a new Web3 traveler account linked to this Polygon address
+      const shortTag = address.slice(2, 6).toLowerCase();
+      const newAcct: LargaAccount = {
+        id: `acct-wallet-${Date.now()}`,
+        name: `Traveler ${shortTag.toUpperCase()}`,
+        username: `@larga_${shortTag}`,
+        email: `${shortTag}@polygon.larga.ph`,
+        homeCity: 'Manila',
+        avatarInitials: shortTag.slice(0, 2).toUpperCase(),
+        passwordHash: await hashPassword(address, `${shortTag}@polygon.larga.ph`),
+        walletAddress: address,
+        createdAt: new Date().toISOString(),
+      };
+      const freshState = createFreshStateForNewAccount({
+        name: newAcct.name,
+        username: newAcct.username,
+        homeCity: newAcct.homeCity,
+        walletAddress: address,
+        currency: 'PHP',
+        monthlyBudgetPhp: 5000,
+        includeSampleTrips: false,
+      });
+      saveStateForAccount(newAcct.id, freshState);
+      setAccounts((prev) => [newAcct, ...prev]);
+      setState(freshState);
+      setActiveAccountId(newAcct.id);
+      setActivePage('dashboard');
+      pushToast({
+        title: 'Polygon Wallet account created',
+        description: `Linked ${address.slice(0, 6)}...${address.slice(-4)} on Polygon Amoy.`,
+        variant: 'success',
+      });
+      return { ok: true };
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No Web3 wallet detected. Install MetaMask or sign in with email & password.';
+      return { ok: false, error: msg };
+    }
+  }, [accounts, pushToast]);
+
+  const registerAccount = useCallback(
+    async (params: {
+      name: string;
+      email: string;
+      username: string;
+      password: string;
+      homeCity: string;
+      currency: CurrencyCode;
+      monthlyBudgetPhp: number;
+      includeSampleTrips: boolean;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      const cleanName = params.name.trim();
+      const cleanEmail = params.email.trim().toLowerCase();
+      const rawUser = params.username.trim().replace(/^@+/, '').toLowerCase();
+      const cleanUsername = `@${rawUser || cleanName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'traveler'}`;
+
+      if (!cleanName || !cleanEmail || !params.password) {
+        return { ok: false, error: 'Name, email, and password are required.' };
+      }
+      if (params.password.length < 6) {
+        return { ok: false, error: 'Password must be at least 6 characters long.' };
+      }
+      if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
+        return { ok: false, error: 'An account with this email already exists on this device.' };
+      }
+      if (accounts.some((a) => a.username.toLowerCase() === cleanUsername)) {
+        return { ok: false, error: `Username ${cleanUsername} is already taken.` };
+      }
+
+      const freshState = createFreshStateForNewAccount({
+        name: cleanName,
+        username: cleanUsername,
+        homeCity: params.homeCity.trim() || 'Manila',
+        currency: params.currency,
+        monthlyBudgetPhp: params.monthlyBudgetPhp,
+        includeSampleTrips: params.includeSampleTrips,
+      });
+
+      const newAcct: LargaAccount = {
+        id: `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        username: cleanUsername,
+        email: cleanEmail,
+        homeCity: params.homeCity.trim() || 'Manila',
+        avatarInitials: freshState.profile.avatarInitials,
+        passwordHash: await hashPassword(params.password, cleanEmail),
+        walletAddress: freshState.profile.walletAddress,
+        createdAt: new Date().toISOString(),
+      };
+
+      saveStateForAccount(newAcct.id, freshState);
+      setAccounts((prev) => [...prev, newAcct]);
+      setState(freshState);
+      setActiveAccountId(newAcct.id);
+      setActivePage('dashboard');
+      pushToast({
+        title: `Welcome to Larga, ${cleanName}!`,
+        description: `Travel Pass ${freshState.profile.passportId} & SHA-256 Genesis block ready.`,
+        variant: 'success',
+      });
+      return { ok: true };
+    },
+    [accounts, pushToast]
+  );
+
+  const signOut = useCallback(() => {
+    setAuthScreenMode('login');
+    setActiveAccountId(null);
+    pushToast({
+      title: 'Signed out',
+      description: 'Your trips and SHA-256 Travel Chain remain safely saved on this device.',
+      variant: 'info',
+    });
+  }, [pushToast]);
+
+  const changePassword = useCallback(
+    async (
+      currentPassword: string,
+      newPassword: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!currentAccount) return { ok: false, error: 'No active account.' };
+      if (newPassword.length < 6) {
+        return { ok: false, error: 'New password must be at least 6 characters.' };
+      }
+      const demoDefaultValid =
+        currentAccount.isDemo &&
+        currentAccount.passwordHash === 'demo-paulo-default' &&
+        currentPassword === 'larga2026';
+      const currentHashed = await hashPassword(currentPassword, currentAccount.email);
+      if (!demoDefaultValid && currentHashed !== currentAccount.passwordHash) {
+        return { ok: false, error: 'Current password is incorrect.' };
+      }
+      const nextHash = await hashPassword(newPassword, currentAccount.email);
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === currentAccount.id ? { ...a, passwordHash: nextHash } : a))
+      );
+      pushToast({
+        title: 'Password updated',
+        description: 'Your new SHA-256 salted password is now active.',
+        variant: 'success',
+      });
+      return { ok: true };
+    },
+    [currentAccount, pushToast]
+  );
+
+  const deleteCurrentAccount = useCallback(() => {
+    if (!currentAccount) return;
+    const removedName = currentAccount.name;
+    const removedId = currentAccount.id;
+    try {
+      localStorage.removeItem(getAccountStateStorageKey(removedId));
+    } catch {
+      // ignore
+    }
+    setAccounts((prev) => prev.filter((a) => a.id !== removedId));
+    setAuthScreenMode('login');
+    setActiveAccountId(null);
+    pushToast({
+      title: 'Account deleted',
+      description: `${removedName}'s local account and travel data were permanently removed.`,
+      variant: 'warning',
+    });
+  }, [currentAccount, pushToast]);
+
   return (
     <LargaContext.Provider
       value={{
@@ -1122,6 +1464,19 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         removeFriend,
         createSharedTrip,
         toggleJoinChallenge,
+        accounts,
+        currentAccount,
+        isAuthenticated,
+        authScreenMode,
+        openAuthScreen,
+        loginWithCredentials,
+        loginAsDemo,
+        loginWithPolygonWallet,
+        registerAccount,
+        switchAccount,
+        signOut,
+        changePassword,
+        deleteCurrentAccount,
       }}
     >
       {children}
