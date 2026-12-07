@@ -18,6 +18,7 @@ import {
 import { useLarga } from '../context/LargaContext';
 import type { ExpenseSource, Journey, JourneyStatus, TransportMode } from '../types/larga';
 import {
+  ConfirmDialog,
   EmptyState,
   LargaSelect,
   Modal,
@@ -94,6 +95,7 @@ export const JourneysPage: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<JourneyFormState>(DEFAULT_FORM);
   const [detailJourney, setDetailJourney] = useState<Journey | null>(null);
+  const [confirmDeleteJourney, setConfirmDeleteJourney] = useState<Journey | null>(null);
 
   useEffect(() => {
     if (pendingOpenLogTrip) {
@@ -528,7 +530,7 @@ export const JourneysPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteJourney(j.id)}
+                          onClick={() => setConfirmDeleteJourney(j)}
                           className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
                           title="Delete trip"
                         >
@@ -588,7 +590,7 @@ export const JourneysPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteJourney(j.id)}
+                      onClick={() => setConfirmDeleteJourney(j)}
                       className="font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       Delete
@@ -931,6 +933,21 @@ export const JourneysPage: React.FC = () => {
           </div>
         )}
       </Modal>
+      {/* Confirm Delete Trip Dialog */}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteJourney)}
+        onClose={() => setConfirmDeleteJourney(null)}
+        onConfirm={() => {
+          if (confirmDeleteJourney) deleteJourney(confirmDeleteJourney.id);
+        }}
+        title="Delete This Trip?"
+        description={
+          confirmDeleteJourney
+            ? `Remove "${confirmDeleteJourney.originName} → ${confirmDeleteJourney.destinationName}" (${formatShortDate(confirmDeleteJourney.date)}) from your travel history and spending totals?`
+            : ''
+        }
+        confirmLabel="Yes, Delete Trip"
+      />
     </div>
   );
 };

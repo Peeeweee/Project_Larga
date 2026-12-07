@@ -15,6 +15,7 @@ import {
 import { useLarga } from '../context/LargaContext';
 import type { Destination, DestinationCategory, TransportMode } from '../types/larga';
 import {
+  ConfirmDialog,
   EmptyState,
   LargaSelect,
   Modal,
@@ -57,6 +58,9 @@ export const DiscoveryPage: React.FC<{
   }, [focusPinnedSignal]);
 
   const [planDest, setPlanDest] = useState<Destination | null>(null);
+  const [confirmRemovePlan, setConfirmRemovePlan] = useState<{ id: string; name: string } | null>(
+    null
+  );
   const [planDate, setPlanDate] = useState('2027-01-20');
   const [planMode, setPlanMode] = useState<TransportMode>('bus');
   const [planNotes, setPlanNotes] = useState('');
@@ -230,7 +234,7 @@ export const DiscoveryPage: React.FC<{
                     </span>
                     <button
                       type="button"
-                      onClick={() => removePlannedTrip(pt.id)}
+                      onClick={() => setConfirmRemovePlan({ id: pt.id, name: pt.destinationName })}
                       className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                       title="Remove"
                     >
@@ -614,6 +618,21 @@ export const DiscoveryPage: React.FC<{
           </form>
         )}
       </Modal>
+      {/* Confirm Remove Planned Trip Dialog */}
+      <ConfirmDialog
+        open={Boolean(confirmRemovePlan)}
+        onClose={() => setConfirmRemovePlan(null)}
+        onConfirm={() => {
+          if (confirmRemovePlan) removePlannedTrip(confirmRemovePlan.id);
+        }}
+        title="Remove Planned Trip?"
+        description={
+          confirmRemovePlan
+            ? `Remove ${confirmRemovePlan.name} from your planned trips list?`
+            : ''
+        }
+        confirmLabel="Yes, Remove"
+      />
     </div>
   );
 };

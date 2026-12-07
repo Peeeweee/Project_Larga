@@ -15,6 +15,7 @@ import { useLarga } from '../context/LargaContext';
 import type { TransportMode } from '../types/larga';
 import { TravelMap } from '../components/map/TravelMap';
 import {
+  ConfirmDialog,
   EmptyState,
   LargaSelect,
   Modal,
@@ -51,6 +52,10 @@ export const FriendsPage: React.FC = () => {
   const [diffView, setDiffView] = useState<'common' | 'onlyMe' | 'onlyFriend'>('common');
 
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [confirmRemoveFriend, setConfirmRemoveFriend] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [newFriendName, setNewFriendName] = useState('');
   const [newFriendHandle, setNewFriendHandle] = useState('');
   const [newFriendLoc, setNewFriendLoc] = useState('Davao City');
@@ -406,7 +411,9 @@ export const FriendsPage: React.FC = () => {
                     {!isMultiCompare && (
                       <button
                         type="button"
-                        onClick={() => removeFriend(primaryFriend.id)}
+                        onClick={() =>
+                          setConfirmRemoveFriend({ id: primaryFriend.id, name: primaryFriend.name })
+                        }
                         className="p-2 rounded-full border border-current/30 hover:bg-current/10 cursor-pointer opacity-80 hover:opacity-100"
                         title="Remove friend"
                       >
@@ -803,6 +810,21 @@ export const FriendsPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+      {/* Confirm Remove Friend Dialog */}
+      <ConfirmDialog
+        open={Boolean(confirmRemoveFriend)}
+        onClose={() => setConfirmRemoveFriend(null)}
+        onConfirm={() => {
+          if (confirmRemoveFriend) removeFriend(confirmRemoveFriend.id);
+        }}
+        title="Remove Friend?"
+        description={
+          confirmRemoveFriend
+            ? `Are you sure you want to remove ${confirmRemoveFriend.name} from your Larga friends list? You can always reconnect later.`
+            : ''
+        }
+        confirmLabel="Yes, Remove"
+      />
     </div>
   );
 };

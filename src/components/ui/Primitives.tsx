@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Check,
   Search,
+  AlertTriangle,
 } from 'lucide-react';
 import type { TransportMode } from '../../types/larga';
 import { TRANSPORT_MODE_META } from '../../utils/format';
@@ -368,6 +369,71 @@ export const Modal: React.FC<{
           </button>
         </div>
         <div className="mt-5">{children}</div>
+      </div>
+    </div>
+  );
+};
+
+export const ConfirmDialog: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+}> = ({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = 'Yes, Delete',
+  cancelLabel = 'Cancel',
+}) => {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-[1250] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        className="larga-surface rounded-3xl w-full max-w-sm p-6 space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)] leading-tight">
+              <span className="ink-highlight">{title}</span>
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+              {description}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-hairline)]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+            className="larga-btn-primary px-5 py-2 rounded-full text-xs font-bold cursor-pointer"
+          >
+            {confirmLabel}
+          </button>
+        </div>
       </div>
     </div>
   );

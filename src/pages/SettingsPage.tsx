@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { RotateCcw, ShieldCheck } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode, LanguageCode } from '../types/larga';
-import { PillToggle, ToggleSwitch } from '../components/ui/Primitives';
+import { ConfirmDialog, PillToggle, ToggleSwitch } from '../components/ui/Primitives';
 
 /**
  * Settings Page directly inspired by the attached minimalist reference:
@@ -20,6 +20,7 @@ export const SettingsPage: React.FC = () => {
   } = useLarga();
 
   const { settings, profile } = state;
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -301,7 +302,7 @@ export const SettingsPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={resetDemoData}
+                onClick={() => setConfirmResetOpen(true)}
                 className="larga-btn-secondary px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -311,6 +312,14 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmResetOpen}
+        onClose={() => setConfirmResetOpen(false)}
+        onConfirm={resetDemoData}
+        title="Reset Demo Data?"
+        description="This will restore all sample trips, tickets, friends, and pinned places back to their original defaults."
+        confirmLabel="Yes, Reset All"
+      />
     </div>
   );
 };
