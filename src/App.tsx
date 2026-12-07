@@ -12,6 +12,7 @@ import { ChallengesPage } from './pages/ChallengesPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AuthPage } from './pages/AuthPage';
 
 const ActivePageView: React.FC = () => {
   const { activePage } = useLarga();
@@ -43,12 +44,22 @@ const ActivePageView: React.FC = () => {
   }
 };
 
+const RootRouter: React.FC = () => {
+  const { isAuthenticated } = useLarga();
+  if (!isAuthenticated) {
+    return <AuthPage />;
+  }
+  return (
+    <AppShell>
+      <ActivePageView />
+    </AppShell>
+  );
+};
+
 export const App: React.FC = () => {
   return (
     <LargaProvider>
-      <AppShell>
-        <ActivePageView />
-      </AppShell>
+      <RootRouter />
     </LargaProvider>
   );
 };
