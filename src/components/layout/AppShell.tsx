@@ -21,6 +21,8 @@ import {
   UserPlus,
   Check,
   ChevronsUpDown,
+  Bell,
+  Trash2,
 } from 'lucide-react';
 import type { PageId } from '../../types/larga';
 import { useLarga } from '../../context/LargaContext';
@@ -57,10 +59,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     switchAccount,
     openAuthScreen,
     signOut,
+    markNotificationRead,
+    markAllNotificationsRead,
+    clearAllNotifications,
   } = useLarga();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [confirmClearNotifsOpen, setConfirmClearNotifsOpen] = useState(false);
+
+  const notifications = state.notifications || [];
+  const unreadNotifsCount = notifications.filter((n) => !n.read).length;
 
   const activeTicketsCount = state.tickets.filter(
     (t) => t.status === 'confirmed' || t.status === 'pending'
@@ -341,6 +351,109 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               })}
             </div>
 
+            {/* Notification Center Bell + Inbox Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                title="Notifications"
+                aria-label="Open notifications inbox"
+                className="relative w-9 h-9 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotifsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--bg-surface)] text-[9px] font-mono-code font-bold flex items-center justify-center leading-none">
+                    {unreadNotifsCount > 9 ? '9+' : unreadNotifsCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 larga-surface rounded-3xl p-4 space-y-3 z-50">
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-hairline)]">
+                    <div>
+                      <div className="font-sketch text-xl font-bold text-[var(--text-primary)] leading-tight">
+                        Notifications
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        {unreadNotifsCount > 0
+                          ? `${unreadNotifsCount} unread alert${unreadNotifsCount > 1 ? 's' : ''}`
+                          : 'All caught up'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {unreadNotifsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllNotificationsRead}
+                          className="larga-btn-secondary px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearNotifsOpen(true)}
+                          title="Clear all notifications"
+                          className="p-1.5 rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+                      No notifications yet. Ticket stamps, badge unlocks, and account alerts appear
+                      here.
+                    </div>
+                  ) : (
+                    <div className="max-h-80 overflow-y-auto space-y-1.5 pr-0.5">
+                      {notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => markNotificationRead(n.id)}
+                          className={`w-full text-left p-2.5 rounded-2xl border transition-colors cursor-pointer ${
+                            n.read
+                              ? 'bg-[var(--bg-surface)] border-[var(--border-hairline)] opacity-75 hover:opacity-100'
+                              : 'bg-[var(--bg-elevated)] border-[var(--border-strong)]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-0.5">
+                            <span className="inline-flex items-center gap-1.5">
+                              {!n.read && (
+                                <span className="w-2 h-2 rounded-full bg-[var(--text-primary)] shrink-0" />
+                              )}
+                              <span className="text-[9px] font-mono-code font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                                {n.category}
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                              {new Date(n.createdAt).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          <div className="text-xs font-bold text-[var(--text-primary)]">
+                            {n.title}
+                          </div>
+                          {n.description && (
+                            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">
+                              {n.description}
+                            </div>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
@@ -399,6 +512,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           ))}
         </div>
       )}
+
+      {/* Branded Confirmation Notifier for Clear Notifications */}
+      <ConfirmDialog
+        open={confirmClearNotifsOpen}
+        onClose={() => setConfirmClearNotifsOpen(false)}
+        onConfirm={() => {
+          clearAllNotifications();
+          setNotifOpen(false);
+        }}
+        actionType="delete"
+        badge="CLEAR INBOX"
+        title="Clear all notifications?"
+        description="This will remove all past alerts from your Notifications inbox."
+        confirmLabel="Yes, Clear All"
+      />
 
       {/* Branded Confirmation Notifier for Sign Out */}
       <ConfirmDialog
