@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bus,
   Car,
@@ -346,7 +347,7 @@ export const Modal: React.FC<{
   maxWidthClass?: string;
 }> = ({ open, onClose, title, subtitle, children, maxWidthClass = 'max-w-xl' }) => {
   if (!open) return null;
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
       onClick={onClose}
@@ -375,7 +376,8 @@ export const Modal: React.FC<{
         </div>
         <div className="mt-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -444,7 +446,7 @@ export const ConfirmDialog: React.FC<{
   const resolvedBadge = badge || meta.badge;
   const resolvedConfirmLabel = confirmLabel || meta.defaultConfirmLabel;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[1250] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
       onClick={onClose}
@@ -503,7 +505,8 @@ export const ConfirmDialog: React.FC<{
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

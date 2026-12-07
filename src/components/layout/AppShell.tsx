@@ -552,7 +552,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </header>
 
         {/* Page Content */}
-        <main className="relative z-10 flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-[1260px] w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-[1260px] w-full mx-auto">
           {children}
         </main>
       </div>
