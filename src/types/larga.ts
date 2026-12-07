@@ -51,6 +51,7 @@ export interface Destination {
   friendRecommendedBy?: string[];
   accessibilityScore: number; // 1-100
   popular?: boolean;
+  savedFromExplore?: boolean;
 }
 
 export type JourneyStatus = 'completed' | 'ongoing' | 'planned';

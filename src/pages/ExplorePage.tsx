@@ -17,14 +17,14 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
-import type { Destination } from '../types/larga';
+import type { Destination, DestinationCategory } from '../types/larga';
 import {
   TravelMap,
   type CustomFocusPin,
   type MapLayerStyle,
   type MapZoomPreset,
 } from '../components/map/TravelMap';
-import { ModeBadge, PillToggle } from '../components/ui/Primitives';
+import { LargaSelect, Modal, ModeBadge, PillToggle } from '../components/ui/Primitives';
 import { formatMoney, formatShortDate } from '../utils/format';
 
 interface GlobalPlaceResult {
@@ -71,6 +71,14 @@ export const ExplorePage: React.FC = () => {
     label: string;
     mode: 'satellite' | 'roadmap';
   } | null>(null);
+
+  // Save & Assign pinned area/place to Discover modal
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignName, setAssignName] = useState('');
+  const [assignCategory, setAssignCategory] = useState<DestinationCategory>('urban');
+  const [assignStatus, setAssignStatus] = useState<'wishlist' | 'visited' | 'unexplored'>('wishlist');
+  const [assignBudget, setAssignBudget] = useState('1500');
+  const [assignNotes, setAssignNotes] = useState('');
 
   // Global street & place search (OpenStreetMap Nominatim — 100% free, whole world)
   const [searchQuery, setSearchQuery] = useState('');
@@ -315,32 +323,47 @@ export const ExplorePage: React.FC = () => {
     });
   };
 
-  const handleSaveCustomPinToMap = () => {
+  const openAssignModal = () => {
     if (!customPin) return;
+    setAssignName(customPin.label);
+    setAssignCategory(customPin.country === 'Philippines' ? 'urban' : 'international');
+    setAssignStatus('wishlist');
+    setAssignBudget('1500');
+    setAssignNotes(customPin.address || '');
+    setAssignModalOpen(true);
+  };
+
+  const handleConfirmAssignSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customPin || !assignName.trim()) return;
     const id = `custom-${Date.now()}`;
+    const isPh = (customPin.country || '').toLowerCase().includes('philippines');
     const newDest: Destination = {
       id,
-      name: customPin.label,
+      name: assignName.trim(),
       level: 'city',
-      province: customPin.city || 'Custom Location',
-      region: customPin.country === 'Philippines' ? 'Philippines' : 'Global',
+      province: customPin.city || 'Pinned Area',
+      region: isPh ? 'Philippines' : 'Global',
       country: customPin.country || 'World',
-      islandGroup: 'International',
+      islandGroup: isPh ? 'Mindanao' : 'International',
       lat: customPin.lat,
       lng: customPin.lng,
-      visited: true,
-      visitedConfirmedAt: new Date().toISOString().slice(0, 10),
-      wishlist: false,
-      category: 'international',
-      estimatedBudgetPhp: 2500,
+      visited: assignStatus === 'visited',
+      visitedConfirmedAt:
+        assignStatus === 'visited' ? new Date().toISOString().slice(0, 10) : undefined,
+      wishlist: assignStatus === 'wishlist',
+      category: assignCategory,
+      estimatedBudgetPhp: Math.max(0, Number(assignBudget) || 0),
       transportModes: ['bus', 'taxi', 'train', 'airplane'],
       description:
-        customPin.address ||
-        `Pinned from Explore Map (${customPin.lat.toFixed(4)}, ${customPin.lng.toFixed(4)}).`,
-      nearbyAttractions: [customPin.label],
-      accessibilityScore: 85,
+        assignNotes.trim() ||
+        `Saved from Explore Map (${customPin.lat.toFixed(4)}, ${customPin.lng.toFixed(4)}).`,
+      nearbyAttractions: [assignName.trim()],
+      accessibilityScore: 88,
+      savedFromExplore: true,
     };
     addCustomDestination(newDest);
+    setAssignModalOpen(false);
     setCustomPin(null);
     setSelectedId(id);
   };
@@ -794,11 +817,11 @@ export const ExplorePage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={handleSaveCustomPinToMap}
+                      onClick={openAssignModal}
                       className="larga-btn-secondary w-full py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Save Place as Visited
+                      Save &amp; Assign to Discover
                     </button>
                   </div>
                 </div>
@@ -861,6 +884,107 @@ export const ExplorePage: React.FC = () => {
           </div>
         )}
       </div>
+      {/* Save & Assign Pinned Area / Place to Discover Modal */}
+      <Modal
+        open={assignModalOpen}
+        onClose={() => setAssignModalOpen(false)}
+        title="Save & Assign Place"
+        subtitle="Mark this area and save it to your Discover collection & Explore Map."
+      >
+        <form onSubmit={handleConfirmAssignSave} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+              Place or Area Name
+            </label>
+            <input
+              type="text"
+              value={assignName}
+              onChange={(e) => setAssignName(e.target.value)}
+              placeholder="e.g. Shibuya Crossing, Roxas Night Market"
+              className="larga-input w-full px-3 py-2.5 rounded-xl text-xs font-semibold"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                Assign Category
+              </label>
+              <LargaSelect
+                value={assignCategory}
+                onChange={(val) => setAssignCategory(val as DestinationCategory)}
+                options={[
+                  { value: 'urban', label: 'Urban / City' },
+                  { value: 'coastal', label: 'Coastal / Beach' },
+                  { value: 'island', label: 'Island' },
+                  { value: 'mountain', label: 'Mountain / Nature' },
+                  { value: 'heritage', label: 'Heritage / Culture' },
+                  { value: 'international', label: 'International' },
+                ]}
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                Est. Transit Budget (₱)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={assignBudget}
+                onChange={(e) => setAssignBudget(e.target.value)}
+                className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code font-bold text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+              Mark Status
+            </label>
+            <PillToggle
+              size="sm"
+              value={assignStatus}
+              onChange={setAssignStatus}
+              options={[
+                { value: 'wishlist', label: 'Save to Wishlist' },
+                { value: 'visited', label: 'Mark Visited' },
+                { value: 'unexplored', label: 'Unexplored' },
+              ]}
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+              Notes / Why save this spot?
+            </label>
+            <textarea
+              rows={2}
+              value={assignNotes}
+              onChange={(e) => setAssignNotes(e.target.value)}
+              placeholder="Address, landmark, food spots, or transit tips..."
+              className="larga-input w-full px-3 py-2.5 rounded-xl text-xs"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAssignModalOpen(false)}
+              className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer"
+            >
+              Save to Discover
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
