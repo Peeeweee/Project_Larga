@@ -13,12 +13,13 @@ import {
   LogIn,
   Sparkles,
   AlertTriangle,
+  Play,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode } from '../types/larga';
 import { LargaSelect, PillToggle } from '../components/ui/Primitives';
 
-export const AuthPage: React.FC = () => {
+export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayIntro }) => {
   const {
     state,
     accounts,
@@ -101,15 +102,27 @@ export const AuthPage: React.FC = () => {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setTheme(isDark ? 'light' : 'dark')}
-          title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
-          aria-label="Toggle Light/Dark theme"
-          className="w-9 h-9 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center justify-center cursor-pointer transition-colors"
-        >
-          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
+        <div className="flex items-center gap-2">
+          {onReplayIntro && (
+            <button
+              type="button"
+              onClick={onReplayIntro}
+              className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Play className="w-3 h-3" />
+              Replay Intro
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+            aria-label="Toggle Light/Dark theme"
+            className="w-9 h-9 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center justify-center cursor-pointer transition-colors"
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
       </header>
 
       {/* Main 2-Column Editorial Auth Studio */}

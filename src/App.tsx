@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { LargaProvider, useLarga } from './context/LargaContext';
 import { AppShell } from './components/layout/AppShell';
+import { LargaOpeningIntro } from './components/intro/LargaOpeningIntro';
 import { ScanTicketPage } from './pages/ScanTicketPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExplorePage } from './pages/ExplorePage';
@@ -46,13 +47,19 @@ const ActivePageView: React.FC = () => {
 
 const RootRouter: React.FC = () => {
   const { isAuthenticated } = useLarga();
-  if (!isAuthenticated) {
-    return <AuthPage />;
-  }
+  const [showIntro, setShowIntro] = useState(true);
+
   return (
-    <AppShell>
-      <ActivePageView />
-    </AppShell>
+    <>
+      {showIntro && <LargaOpeningIntro onFinish={() => setShowIntro(false)} />}
+      {!isAuthenticated ? (
+        <AuthPage onReplayIntro={() => setShowIntro(true)} />
+      ) : (
+        <AppShell>
+          <ActivePageView />
+        </AppShell>
+      )}
+    </>
   );
 };
 
