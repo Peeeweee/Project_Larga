@@ -1,0 +1,280 @@
+export type PageId =
+  | 'scan'
+  | 'dashboard'
+  | 'explore'
+  | 'journeys'
+  | 'tickets'
+  | 'analytics'
+  | 'friends'
+  | 'challenges'
+  | 'discovery'
+  | 'profile'
+  | 'settings';
+
+export type TransportMode =
+  | 'bus'
+  | 'jeepney'
+  | 'taxi'
+  | 'train'
+  | 'ferry'
+  | 'airplane'
+  | 'other';
+
+export type GeoLevel = 'city' | 'municipality' | 'province' | 'region' | 'country';
+
+export type DestinationCategory =
+  | 'urban'
+  | 'coastal'
+  | 'mountain'
+  | 'heritage'
+  | 'island'
+  | 'international';
+
+export interface Destination {
+  id: string;
+  name: string;
+  level: GeoLevel;
+  province: string;
+  region: string;
+  country: string;
+  islandGroup: 'Mindanao' | 'Visayas' | 'Luzon' | 'International';
+  lat: number;
+  lng: number;
+  visited: boolean;
+  visitedConfirmedAt?: string;
+  wishlist: boolean;
+  category: DestinationCategory;
+  estimatedBudgetPhp: number;
+  transportModes: TransportMode[];
+  description: string;
+  nearbyAttractions: string[];
+  friendRecommendedBy?: string[];
+  accessibilityScore: number; // 1-100
+  popular?: boolean;
+}
+
+export type JourneyStatus = 'completed' | 'ongoing' | 'planned';
+export type ExpenseSource = 'ticket' | 'manual' | 'other';
+
+export interface Journey {
+  id: string;
+  originId: string;
+  originName: string;
+  destinationId: string;
+  destinationName: string;
+  mode: TransportMode;
+  operator: string;
+  farePhp: number;
+  distanceKm: number;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  status: JourneyStatus;
+  linkedTicketId?: string;
+  expenseSource: ExpenseSource;
+  notes: string;
+  photoLabel?: string;
+  visitConfirmed: boolean;
+}
+
+export type TicketStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'used'
+  | 'cancelled'
+  | 'refunded'
+  | 'expired';
+
+export interface SimulatedBlockchainProof {
+  simulated: true;
+  network: string;
+  txHash: string;
+  blockNumber: number;
+  contractAddress: string;
+  tokenId: string;
+  verifiedAt: string;
+  status: 'verified' | 'pending';
+}
+
+export interface Ticket {
+  id: string;
+  ticketCode: string;
+  routeId: string;
+  originId: string;
+  originName: string;
+  destinationId: string;
+  destinationName: string;
+  mode: TransportMode;
+  operator: string;
+  departureDate: string;
+  departureTime: string;
+  passengers: number;
+  unitFarePhp: number;
+  totalFarePhp: number;
+  status: TicketStatus;
+  seatNumbers: string[];
+  purchasedAt: string;
+  validatedAt?: string;
+  refundStatus: 'none' | 'requested' | 'processed';
+  linkedJourneyId?: string;
+  ownerAddress: string;
+  ownerName: string;
+  blockchain: SimulatedBlockchainProof;
+}
+
+export interface AvailableRoute {
+  id: string;
+  originId: string;
+  originName: string;
+  destinationId: string;
+  destinationName: string;
+  mode: TransportMode;
+  operator: string;
+  scheduleTimes: string[];
+  durationText: string;
+  distanceKm: number;
+  farePhp: number;
+  seatsAvailable: number;
+  terminalName: string;
+}
+
+export interface FriendActivityItem {
+  id: string;
+  text: string;
+  date: string;
+  mode?: TransportMode;
+}
+
+export interface Friend {
+  id: string;
+  name: string;
+  username: string;
+  avatarInitials: string;
+  bio: string;
+  location: string;
+  status: 'friend' | 'pending_incoming' | 'pending_outgoing';
+  shareSettings: {
+    showMap: boolean;
+    showStats: boolean;
+    showRecentActivity: boolean;
+  };
+  visitedDestinationIds: string[];
+  totalJourneys: number;
+  totalDistanceKm: number;
+  favoriteMode: TransportMode;
+  unlockedAchievementIds: string[];
+  recentActivity: FriendActivityItem[];
+}
+
+export interface SharedTrip {
+  id: string;
+  title: string;
+  destinationId: string;
+  destinationName: string;
+  date: string;
+  mode: TransportMode;
+  estimatedCostPhp: number;
+  participantIds: string[];
+  notes: string;
+  createdBy: string;
+}
+
+export type AchievementMetric =
+  | 'journeys_count'
+  | 'cities_visited'
+  | 'regions_visited'
+  | 'islands_visited'
+  | 'modes_used'
+  | 'countries_visited'
+  | 'distance_km'
+  | 'tickets_verified';
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  badgeCode: string;
+  metric: AchievementMetric;
+  target: number;
+  xp: number;
+}
+
+export interface Challenge {
+  id: string;
+  title: string;
+  description: string;
+  category: 'monthly' | 'mode' | 'destination';
+  metric: AchievementMetric;
+  target: number;
+  joined: boolean;
+  rewardXp: number;
+  deadline: string;
+}
+
+export interface PlannedTrip {
+  id: string;
+  destinationId: string;
+  destinationName: string;
+  targetDate: string;
+  preferredMode: TransportMode;
+  estimatedCostPhp: number;
+  notes: string;
+}
+
+export interface UserProfile {
+  name: string;
+  username: string;
+  bio: string;
+  homeCity: string;
+  avatarInitials: string;
+  walletAddress: string;
+  walletConnected: boolean;
+  walletNetwork: string;
+  passportId: string;
+  memberSince: string;
+}
+
+export type CurrencyCode = 'PHP' | 'USD' | 'EUR' | 'JPY';
+export type LanguageCode = 'en' | 'fil' | 'ceb';
+
+export interface AppSettings {
+  theme: 'dark' | 'light';
+  currency: CurrencyCode;
+  language: LanguageCode;
+  monthlyBudgetPhp: number;
+  locationTracking: boolean;
+  geminiApiKey?: string;
+  privacy: {
+    shareMapWithFriends: boolean;
+    shareStatsWithFriends: boolean;
+    shareActivityFeed: boolean;
+    allowFriendRequests: boolean;
+    publicPassport: boolean;
+  };
+  notifications: {
+    ticketReminders: boolean;
+    achievementUnlocks: boolean;
+    friendActivity: boolean;
+    budgetAlerts: boolean;
+  };
+}
+
+export interface ToastNotification {
+  id: string;
+  title: string;
+  description?: string;
+  variant: 'success' | 'info' | 'warning' | 'error';
+}
+
+export interface LargaState {
+  profile: UserProfile;
+  settings: AppSettings;
+  destinations: Destination[];
+  journeys: Journey[];
+  tickets: Ticket[];
+  availableRoutes: AvailableRoute[];
+  friends: Friend[];
+  sharedTrips: SharedTrip[];
+  challenges: Challenge[];
+  plannedTrips: PlannedTrip[];
+  unlockedAchievementDates: Record<string, string>;
+}
