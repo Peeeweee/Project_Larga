@@ -8,6 +8,12 @@ import {
   Wallet,
   Sun,
   Moon,
+  UserCircle2,
+  LogOut,
+  Trash2,
+  KeyRound,
+  UserPlus,
+  Check,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode, LanguageCode } from '../types/larga';
@@ -17,9 +23,15 @@ import {
   ToggleSwitch,
 } from '../components/ui/Primitives';
 
-type SettingsSection = 'general' | 'privacy' | 'notifications' | 'pass';
+type SettingsSection = 'account' | 'general' | 'privacy' | 'notifications' | 'pass';
 
 const SECTIONS: { id: SettingsSection; label: string; desc: string; icon: React.ReactNode }[] = [
+  {
+    id: 'account',
+    label: 'Account & Security',
+    desc: 'Switch accounts, password, sign out',
+    icon: <UserCircle2 className="w-4 h-4" />,
+  },
   {
     id: 'general',
     label: 'General & Theme',
@@ -49,17 +61,52 @@ const SECTIONS: { id: SettingsSection; label: string; desc: string; icon: React.
 export const SettingsPage: React.FC = () => {
   const {
     state,
+    accounts,
+    currentAccount,
     setTheme,
     updateSettings,
     toggleWalletConnection,
     resetDemoData,
+    switchAccount,
+    openAuthScreen,
+    signOut,
+    changePassword,
+    deleteCurrentAccount,
     pushToast,
   } = useLarga();
 
   const { settings, profile } = state;
-  const [activeSection, setActiveSection] = useState<SettingsSection>('general');
+  const [activeSection, setActiveSection] = useState<SettingsSection>('account');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [confirmPassToggleOpen, setConfirmPassToggleOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [confirmDeleteAccountOpen, setConfirmDeleteAccountOpen] = useState(false);
+  const [confirmChangePasswordOpen, setConfirmChangePasswordOpen] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    if (!currentPassword || newPassword.length < 6) {
+      setPasswordError('Enter your current password and a new password (at least 6 characters).');
+      return;
+    }
+    setConfirmChangePasswordOpen(true);
+  };
+
+  const executeChangePassword = async () => {
+    const res = await changePassword(currentPassword, newPassword);
+    if (!res.ok) {
+      setPasswordError(res.error || 'Could not update password.');
+      return;
+    }
+    setCurrentPassword('');
+    setNewPassword('');
+    setPasswordError(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -116,6 +163,157 @@ export const SettingsPage: React.FC = () => {
 
         {/* Right Active Settings Card (8 cols) */}
         <div className="lg:col-span-8 larga-surface rounded-3xl overflow-hidden">
+          {activeSection === 'account' && (
+            <div className="divide-y divide-[var(--border-hairline)]">
+              {/* Signed-In Account Summary */}
+              <div className="p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold text-xl shrink-0">
+                      {profile.avatarInitials}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-[var(--text-primary)]">
+                          {profile.name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono-code font-bold uppercase bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                          {currentAccount?.isDemo ? 'DEMO ACCOUNT' : 'REGISTERED'}
+                        </span>
+                      </div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {currentAccount?.email} · {profile.username}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => openAuthScreen('signup')}
+                      className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      New Account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSignOutOpen(true)}
+                      className="larga-btn-primary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+
+                {/* Switch Accounts on This Device */}
+                {accounts.length > 1 && (
+                  <div className="pt-2 space-y-2">
+                    <div className="text-[11px] font-bold text-[var(--text-secondary)]">
+                      Switch Account on This Device
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {accounts.map((acct) => {
+                        const isCurrent = acct.id === currentAccount?.id;
+                        return (
+                          <button
+                            key={acct.id}
+                            type="button"
+                            onClick={() => !isCurrent && switchAccount(acct.id)}
+                            className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isCurrent
+                                ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                                : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold truncate">{acct.name}</div>
+                              <div className={`text-[10px] truncate ${isCurrent ? 'opacity-75' : 'text-[var(--text-muted)]'}`}>
+                                {acct.email}
+                              </div>
+                            </div>
+                            {isCurrent && <Check className="w-4 h-4 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Change Password */}
+              <form onSubmit={handlePasswordSubmit} className="p-6 space-y-4">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                    <KeyRound className="w-4 h-4" />
+                    Change Password
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Passwords are protected with a salted SHA-256 hash.
+                  </div>
+                </div>
+
+                {passwordError && (
+                  <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] px-3.5 py-2 text-xs text-[var(--text-primary)]">
+                    {passwordError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                      Current Password
+                    </label>
+                    <input
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder={currentAccount?.isDemo ? 'Default: larga2026' : 'Enter current password'}
+                      className="larga-input w-full px-3 py-2.5 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                      New Password (6+ chars)
+                    </label>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Enter new password"
+                      className="larga-input w-full px-3 py-2.5 rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
+                >
+                  Update Password
+                </button>
+              </form>
+
+              {/* Danger Zone: Delete Account */}
+              <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">Delete Account</div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Permanently remove this account, its trips, tickets, and local SHA-256 chain.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteAccountOpen(true)}
+                  className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete Account
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeSection === 'general' && (
             <div className="divide-y divide-[var(--border-hairline)]">
               {/* Compact Appearance Row */}
@@ -416,6 +614,48 @@ export const SettingsPage: React.FC = () => {
         title="Reset Demo Data?"
         description="This will restore all sample trips, tickets, friends, pinned places, and SHA-256 ledger blocks back to their original defaults."
         confirmLabel="Yes, Reset All"
+      />
+
+      <ConfirmDialog
+        open={confirmSignOutOpen}
+        onClose={() => setConfirmSignOutOpen(false)}
+        onConfirm={signOut}
+        actionType="archive"
+        badge="SIGN OUT"
+        title="Sign out of Larga?"
+        description="You will be taken to the login screen. Your trips, tickets, and SHA-256 Travel Chain stay safely saved on this device."
+        confirmLabel="Yes, Sign Out"
+        details={[
+          { label: 'Account', value: profile.name },
+          { label: 'Email', value: currentAccount?.email || profile.username },
+        ]}
+      />
+
+      <ConfirmDialog
+        open={confirmChangePasswordOpen}
+        onClose={() => setConfirmChangePasswordOpen(false)}
+        onConfirm={() => void executeChangePassword()}
+        actionType="edit"
+        badge="SECURITY · PASSWORD"
+        title="Update your password?"
+        description="Confirm updating your account password with a new SHA-256 salted hash."
+        confirmLabel="Yes, Update Password"
+        details={[{ label: 'Account', value: currentAccount?.email || profile.username }]}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteAccountOpen}
+        onClose={() => setConfirmDeleteAccountOpen(false)}
+        onConfirm={deleteCurrentAccount}
+        actionType="delete"
+        badge="DELETE ACCOUNT"
+        title="Permanently delete account?"
+        description="This will permanently delete this account and erase its trips, tickets, pinned places, and SHA-256 chain from this device."
+        confirmLabel="Yes, Delete Account"
+        details={[
+          { label: 'Account', value: profile.name },
+          { label: 'Email', value: currentAccount?.email || profile.username },
+        ]}
       />
     </div>
   );

@@ -17,9 +17,14 @@ import {
   AlertTriangle,
   Sun,
   Moon,
+  LogOut,
+  UserPlus,
+  Check,
+  ChevronsUpDown,
 } from 'lucide-react';
 import type { PageId } from '../../types/larga';
 import { useLarga } from '../../context/LargaContext';
+import { ConfirmDialog } from '../ui/Primitives';
 
 const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'scan', label: 'Scan Ticket', icon: <ScanLine className="w-4 h-4" /> },
@@ -40,8 +45,22 @@ const HEADER_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] =
 const ALL_NAV_ITEMS = [...SIDEBAR_NAV_ITEMS, ...HEADER_NAV_ITEMS];
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { state, activePage, setActivePage, setTheme, toasts, dismissToast } = useLarga();
+  const {
+    state,
+    accounts,
+    currentAccount,
+    activePage,
+    setActivePage,
+    setTheme,
+    toasts,
+    dismissToast,
+    switchAccount,
+    openAuthScreen,
+    signOut,
+  } = useLarga();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
 
   const activeTicketsCount = state.tickets.filter(
     (t) => t.status === 'confirmed' || t.status === 'pending'
@@ -153,11 +172,84 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         )}
       </nav>
 
-      {/* Clean User Footer */}
-      <div className="p-3 border-t border-[var(--border-hairline)]">
+      {/* Interactive Account Switcher & Sign Out Footer */}
+      <div className="p-3 border-t border-[var(--border-hairline)] relative">
+        {accountMenuOpen && (
+          <div className="absolute left-3 right-3 bottom-full mb-2 larga-surface rounded-2xl p-2 space-y-1.5 z-50">
+            <div className="px-2 pt-1 pb-0.5 text-[10px] font-mono-code font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Accounts ({accounts.length})
+            </div>
+            <div className="max-h-40 overflow-y-auto space-y-0.5">
+              {accounts.map((acct) => {
+                const isCurrent = acct.id === currentAccount?.id;
+                return (
+                  <button
+                    key={acct.id}
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setMobileOpen(false);
+                      if (!isCurrent) switchAccount(acct.id);
+                    }}
+                    className={`w-full px-2 py-1.5 rounded-xl text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
+                      isCurrent
+                        ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] font-bold'
+                        : 'hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="truncate">
+                      {acct.name}
+                    </span>
+                    {isCurrent && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-1 border-t border-[var(--border-hairline)] space-y-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setMobileOpen(false);
+                  handleSelectPage('profile');
+                }}
+                className="w-full px-2 py-1.5 rounded-xl text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-2 cursor-pointer"
+              >
+                <UserCircle2 className="w-3.5 h-3.5" />
+                Travel Passport
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setMobileOpen(false);
+                  openAuthScreen('signup');
+                }}
+                className="w-full px-2 py-1.5 rounded-xl text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-2 cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Create Account
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  setMobileOpen(false);
+                  setConfirmSignOutOpen(true);
+                }}
+                className="w-full px-2 py-1.5 rounded-xl text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-2 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign Out
+              </button>
+            </div>
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={() => handleSelectPage('profile')}
+          onClick={() => setAccountMenuOpen((v) => !v)}
           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[var(--bg-hover)] transition-colors cursor-pointer text-left"
         >
           <div className="w-8 h-8 rounded-full bg-[var(--bg-elevated)] border-2 border-[var(--border-strong)] flex items-center justify-center text-xs font-extrabold text-[var(--text-primary)] shrink-0">
@@ -171,6 +263,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               {state.profile.username}
             </div>
           </div>
+          <ChevronsUpDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
         </button>
       </div>
     </div>
@@ -306,6 +399,22 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           ))}
         </div>
       )}
+
+      {/* Branded Confirmation Notifier for Sign Out */}
+      <ConfirmDialog
+        open={confirmSignOutOpen}
+        onClose={() => setConfirmSignOutOpen(false)}
+        onConfirm={signOut}
+        actionType="archive"
+        badge="SIGN OUT"
+        title="Sign out of Larga?"
+        description="You will be returned to the Larga login screen. All your trips, tickets, and SHA-256 blocks remain safely saved on this device."
+        confirmLabel="Yes, Sign Out"
+        details={[
+          { label: 'Signed in as', value: state.profile.name },
+          { label: 'Handle', value: state.profile.username },
+        ]}
+      />
     </div>
   );
 };
