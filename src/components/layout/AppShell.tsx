@@ -28,6 +28,7 @@ import {
 import type { PageId } from '../../types/larga';
 import { useLarga } from '../../context/LargaContext';
 import { ConfirmDialog } from '../ui/Primitives';
+import { LargaLogo } from '../ui/LargaLogo';
 import { CommandSearch } from './CommandSearch';
 
 const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
@@ -108,11 +109,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <button
           type="button"
           onClick={() => handleSelectPage('scan')}
-          className="flex items-center gap-2.5 text-left cursor-pointer"
+          className="flex items-center gap-2 text-left cursor-pointer"
         >
-          <div className="w-8 h-8 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold text-lg leading-none">
-            L!
-          </div>
+          <LargaLogo size="sm" animated />
           <span className="font-sketch text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-none">
             Larga!
           </span>

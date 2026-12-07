@@ -18,6 +18,7 @@ import {
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode } from '../types/larga';
 import { LargaSelect, PillToggle } from '../components/ui/Primitives';
+import { LargaLogo } from '../components/ui/LargaLogo';
 
 export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayIntro }) => {
   const {
@@ -93,10 +94,8 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
       {/* Minimal Branded Top Bar */}
       <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold text-lg leading-none">
-            L!
-          </div>
+        <div className="flex items-center gap-2">
+          <LargaLogo size="sm" animated />
           <span className="font-sketch text-2xl font-bold tracking-tight leading-none">
             Larga!
           </span>

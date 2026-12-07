@@ -11,6 +11,7 @@ import {
   Compass,
   MapPin,
 } from 'lucide-react';
+import { LargaLogo } from '../ui/LargaLogo';
 
 const INTRO_DURATION_MS = 10000;
 
@@ -182,9 +183,7 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
       {/* Top Editorial Folio Bar */}
       <div className="px-5 sm:px-10 pt-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[1.5px] border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold text-sm leading-none">
-            L!
-          </div>
+          <LargaLogo size="sm" animated />
           <span className="font-mono-code text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
             00:{String(Math.min(10, Math.floor(elapsedMs / 1000))).padStart(2, '0')} / 00:10
           </span>

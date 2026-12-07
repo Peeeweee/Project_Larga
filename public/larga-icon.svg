@@ -1,14 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#0A0A0A" />
-  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#F7F7F5" stroke-width="14" />
+  <!-- Clean paper-white badge background so the compass orbit pops in both dark & light browser tabs -->
+  <circle cx="256" cy="256" r="248" fill="#F7F7F5" stroke="#0A0A0A" stroke-width="10" />
+
+  <!-- Outer dashed compass orbit ring with 4 cardinal dots -->
+  <circle
+    cx="256"
+    cy="256"
+    r="214"
+    fill="none"
+    stroke="#0A0A0A"
+    stroke-width="7"
+    stroke-dasharray="14 16"
+    opacity="0.55"
+  />
+  <circle cx="256" cy="42" r="11" fill="#0A0A0A" />
+  <circle cx="470" cy="256" r="9" fill="#0A0A0A" opacity="0.7" />
+  <circle cx="256" cy="470" r="11" fill="#0A0A0A" />
+  <circle cx="42" cy="256" r="9" fill="#0A0A0A" opacity="0.7" />
+
+  <!-- Subtle inner orbit ring + north compass pointer -->
+  <circle
+    cx="256"
+    cy="256"
+    r="186"
+    fill="none"
+    stroke="#0A0A0A"
+    stroke-width="4"
+    stroke-dasharray="6 14"
+    opacity="0.3"
+  />
+  <path d="M256 62 L268 86 L256 80 L244 86 Z" fill="#0A0A0A" opacity="0.75" />
+
+  <!-- Tactile ink offset shadow -->
+  <circle cx="264" cy="266" r="146" fill="#0A0A0A" opacity="0.16" />
+
+  <!-- Bold center solid-black L! seal -->
+  <circle cx="256" cy="256" r="146" fill="#0A0A0A" />
   <text
     x="256"
-    y="326"
+    y="314"
     text-anchor="middle"
-    font-family="Georgia, 'Times New Roman', serif"
-    font-weight="900"
-    font-size="250"
-    letter-spacing="-10"
+    font-family="'Patrick Hand', 'Comic Sans MS', 'Trebuchet MS', sans-serif"
+    font-weight="700"
+    font-size="184"
+    letter-spacing="-6"
     fill="#F7F7F5"
   >L!</text>
 </svg>
