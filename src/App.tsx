@@ -1,0 +1,56 @@
+import React from 'react';
+import { LargaProvider, useLarga } from './context/LargaContext';
+import { AppShell } from './components/layout/AppShell';
+import { ScanTicketPage } from './pages/ScanTicketPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ExplorePage } from './pages/ExplorePage';
+import { JourneysPage } from './pages/JourneysPage';
+import { TicketsPage } from './pages/TicketsPage';
+import { AnalyticsPage } from './pages/AnalyticsPage';
+import { FriendsPage } from './pages/FriendsPage';
+import { ChallengesPage } from './pages/ChallengesPage';
+import { DiscoveryPage } from './pages/DiscoveryPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { SettingsPage } from './pages/SettingsPage';
+
+const ActivePageView: React.FC = () => {
+  const { activePage } = useLarga();
+  switch (activePage) {
+    case 'scan':
+      return <ScanTicketPage />;
+    case 'dashboard':
+      return <DashboardPage />;
+    case 'explore':
+      return <ExplorePage />;
+    case 'journeys':
+      return <JourneysPage />;
+    case 'tickets':
+      return <TicketsPage />;
+    case 'analytics':
+      return <AnalyticsPage />;
+    case 'friends':
+      return <FriendsPage />;
+    case 'challenges':
+      return <ChallengesPage />;
+    case 'discovery':
+      return <DiscoveryPage />;
+    case 'profile':
+      return <ProfilePage />;
+    case 'settings':
+      return <SettingsPage />;
+    default:
+      return <DashboardPage />;
+  }
+};
+
+export const App: React.FC = () => {
+  return (
+    <LargaProvider>
+      <AppShell>
+        <ActivePageView />
+      </AppShell>
+    </LargaProvider>
+  );
+};
+
+export default App;
