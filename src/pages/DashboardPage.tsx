@@ -1,25 +1,93 @@
 import React from 'react';
 import {
-  MapPin,
-  Route,
-  Wallet,
-  Navigation,
-  ArrowUpRight,
-  Plus,
-  Ticket as TicketIcon,
-  Compass,
-  BarChart3,
-  ShieldCheck,
+  ScanLine,
+  ArrowRight,
   Bookmark,
+  ShieldCheck,
+  MapPin,
+  Compass,
+  Plus,
+  Sparkles,
+  Ticket as TicketIcon,
+  Award,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
-import { ModeBadge, SectionHeader, StatCard } from '../components/ui/Primitives';
+import { ModeIcon } from '../components/ui/Primitives';
 import {
   formatDistance,
   formatMoney,
   formatShortDate,
   TRANSPORT_MODE_META,
 } from '../utils/format';
+
+/** Compact circular SVG progress ring for Archipelago Passport Stamps */
+const StampRing: React.FC<{ pct: number; label: string; countText: string }> = ({
+  pct,
+  label,
+  countText,
+}) => {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (pct / 100) * circumference;
+
+  return (
+    <div className="larga-elevated rounded-2xl p-3 flex items-center gap-3">
+      <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+        <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
+          <circle
+            cx="28"
+            cy="28"
+            r={radius}
+            fill="none"
+            stroke="var(--border-hairline)"
+            strokeWidth="4"
+          />
+          <circle
+            cx="28"
+            cy="28"
+            r={radius}
+            fill="none"
+            stroke="var(--text-primary)"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            className="transition-all duration-500"
+          />
+        </svg>
+        <span className="absolute font-mono-code text-[11px] font-bold text-[var(--text-primary)]">
+          {pct}%
+        </span>
+      </div>
+      <div className="min-w-0">
+        <div className="text-xs font-bold text-[var(--text-primary)] truncate">{label}</div>
+        <div className="text-[11px] font-mono-code text-[var(--text-muted)] mt-0.5">
+          {countText}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CITY_CODES: Record<string, string> = {
+  'davao-city': 'DVO',
+  'tagum-city': 'TGM',
+  'panabo-city': 'PNB',
+  'mati-city': 'MTI',
+  gensan: 'GES',
+  'cdo-city': 'CDO',
+  'cebu-city': 'CEB',
+  manila: 'MNL',
+  'quezon-city': 'QZC',
+  'iloilo-city': 'ILO',
+  'samal-island': 'SML',
+  siargao: 'IAO',
+  'bohol-tagbilaran': 'TAG',
+  'baguio-city': 'BAG',
+  singapore: 'SIN',
+  tokyo: 'TYO',
+  bangkok: 'BKK',
+};
 
 export const DashboardPage: React.FC = () => {
   const {
@@ -31,6 +99,7 @@ export const DashboardPage: React.FC = () => {
   } = useLarga();
 
   const currency = state.settings.currency;
+
   const recentJourneys = [...state.journeys]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
@@ -38,24 +107,34 @@ export const DashboardPage: React.FC = () => {
   const recentlyVisited = state.destinations
     .filter((d) => d.visited)
     .sort((a, b) => (b.visitedConfirmedAt || '').localeCompare(a.visitedConfirmedAt || ''))
-    .slice(0, 5);
+    .slice(0, 6);
 
-  const upcomingTickets = state.tickets.filter(
-    (t) => t.status === 'confirmed' || t.status === 'pending'
-  );
+  const nextTicket =
+    state.tickets.find((t) => t.status === 'confirmed') ||
+    state.tickets.find((t) => t.status === 'pending') ||
+    state.tickets[0] ||
+    null;
 
-  const recommendations = state.destinations
-    .filter((d) => !d.visited)
-    .sort((a, b) => {
-      const aScore = (a.wishlist ? 20 : 0) + (a.friendRecommendedBy?.length ? 15 : 0) + a.accessibilityScore;
-      const bScore = (b.wishlist ? 20 : 0) + (b.friendRecommendedBy?.length ? 15 : 0) + b.accessibilityScore;
-      return bScore - aScore;
-    })
-    .slice(0, 3);
+  const spotlightDest =
+    state.destinations
+      .filter((d) => !d.visited)
+      .sort((a, b) => {
+        const aScore =
+          (a.wishlist ? 25 : 0) +
+          (a.friendRecommendedBy?.length ? 15 : 0) +
+          a.accessibilityScore;
+        const bScore =
+          (b.wishlist ? 25 : 0) +
+          (b.friendRecommendedBy?.length ? 15 : 0) +
+          b.accessibilityScore;
+        return bScore - aScore;
+      })[0] || null;
 
   const budgetPct = Math.min(
     100,
-    Math.round((metrics.thisMonthExpensesPhp / Math.max(1, state.settings.monthlyBudgetPhp)) * 100)
+    Math.round(
+      (metrics.thisMonthExpensesPhp / Math.max(1, state.settings.monthlyBudgetPhp)) * 100
+    )
   );
 
   const islandGroups: ('Mindanao' | 'Visayas' | 'Luzon' | 'International')[] = [
@@ -65,320 +144,427 @@ export const DashboardPage: React.FC = () => {
     'International',
   ];
 
+  const shortCode = (id: string, name: string) =>
+    CITY_CODES[id] ||
+    name
+      .replace(/City|Island Garden of /gi, '')
+      .trim()
+      .slice(0, 3)
+      .toUpperCase();
+
   return (
     <div className="space-y-6">
-      <SectionHeader
-        title={`Welcome back, ${state.profile.name.split(' ')[0]}`}
-        subtitle="Your unified overview of journeys, geographical exploration, digital tickets, and transit spending."
-        action={
-          <>
-            <button
-              type="button"
-              onClick={() => setActivePage('scan')}
-              className="larga-btn-primary px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <TicketIcon className="w-3.5 h-3.5" />
-              Scan Official Ticket
-            </button>
-            <button
-              type="button"
-              onClick={() => setActivePage('journeys')}
-              className="larga-btn-secondary px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Trip Manually
-            </button>
-            <button
-              type="button"
-              onClick={() => setActivePage('explore')}
-              className="larga-btn-secondary px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              Explore Map
-            </button>
-          </>
-        }
-      />
+      {/* 1. Editorial Greeting + Primary Action Dock */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-widest text-[var(--text-muted)]">
+            Travel Passport · {state.profile.passportId}
+          </div>
+          <h1 className="font-sketch text-4xl sm:text-[42px] font-bold tracking-tight text-[var(--text-primary)] leading-tight mt-0.5">
+            <span className="ink-highlight">
+              Where to next, {state.profile.name.split(' ')[0]}?
+            </span>
+          </h1>
+        </div>
 
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3.5">
-        <StatCard
-          label="Destinations Visited"
-          value={`${metrics.totalDestinationsVisited} / ${metrics.totalDestinationsCount}`}
-          sublabel={`${metrics.explorationPercent}% explored · ${metrics.countriesVisitedCount} countries`}
-          icon={<MapPin className="w-4 h-4" />}
-          onClick={() => setActivePage('explore')}
-        />
-        <StatCard
-          label="Journeys Recorded"
-          value={metrics.totalJourneys.toString()}
-          sublabel={`Avg ${formatDistance(metrics.averageDistanceKm)} per trip`}
-          icon={<Route className="w-4 h-4" />}
-          onClick={() => setActivePage('journeys')}
-        />
-        <StatCard
-          label="Total Transit Spend"
-          value={formatMoney(metrics.totalExpensesPhp, currency)}
-          sublabel={`This month: ${formatMoney(metrics.thisMonthExpensesPhp, currency)} (${budgetPct}% budget)`}
-          icon={<Wallet className="w-4 h-4" />}
-          onClick={() => setActivePage('analytics')}
-        />
-        <StatCard
-          label="Distance Traveled"
-          value={formatDistance(metrics.totalDistanceKm)}
-          sublabel={`${metrics.regionsVisitedCount} regions · ${metrics.islandsVisitedCount} PH island groups`}
-          icon={<Navigation className="w-4 h-4" />}
-          onClick={() => setActivePage('analytics')}
-        />
-        <StatCard
-          label="Top Transit Mode"
-          value={TRANSPORT_MODE_META[metrics.mostUsedMode].label}
-          sublabel={`${metrics.modesUsedCount} modes experienced`}
-          icon={<BarChart3 className="w-4 h-4" />}
-          onClick={() => setActivePage('analytics')}
-        />
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActivePage('scan')}
+            className="larga-btn-primary px-4 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <ScanLine className="w-3.5 h-3.5" />
+            Scan Official Ticket
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePage('journeys')}
+            className="larga-btn-secondary px-4 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Log Trip
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePage('tickets')}
+            className="larga-btn-secondary px-4 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <TicketIcon className="w-3.5 h-3.5" />
+            My Tickets
+          </button>
+        </div>
       </div>
 
-      {/* Exploration Progress + Upcoming Tickets */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="larga-surface rounded-xl p-5 lg:col-span-2">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-hairline)]">
+      {/* 2. High-Contrast Hero Pair (No Map): Boarding Pass (7 cols) + Inverted Spotlight (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Tactile Boarding Pass Card */}
+        <div className="lg:col-span-7 larga-surface rounded-3xl p-6 flex flex-col justify-between gap-5">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Geographical Exploration Progress
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Only explicitly confirmed visits count toward your exploration record.
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
+                Next Up · Boarding Pass
+              </span>
+              {nextTicket && (
+                <div className="text-xs font-semibold text-[var(--text-secondary)] mt-0.5">
+                  {nextTicket.operator}
+                </div>
+              )}
+            </div>
+            {nextTicket && (
+              <span className="text-[11px] font-bold uppercase px-3 py-1 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)]">
+                {nextTicket.status}
+              </span>
+            )}
+          </div>
+
+          {nextTicket ? (
+            <>
+              {/* Route Airport/City Code Display */}
+              <div className="py-2 flex items-center justify-between gap-4">
+                <div>
+                  <div className="font-mono-code text-4xl sm:text-5xl font-bold tracking-tight text-[var(--text-primary)]">
+                    {shortCode(nextTicket.originId, nextTicket.originName)}
+                  </div>
+                  <div className="text-sm font-semibold text-[var(--text-secondary)] mt-1">
+                    {nextTicket.originName}
+                  </div>
+                </div>
+
+                <div className="flex-1 flex flex-col items-center gap-1.5 px-3">
+                  <span className="w-10 h-10 rounded-full border-2 border-[var(--border-strong)] bg-[var(--bg-elevated)] flex items-center justify-center">
+                    <ModeIcon mode={nextTicket.mode} className="w-4 h-4" />
+                  </span>
+                  <div className="w-full border-t-2 border-dashed border-[var(--border-hairline)]" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    {TRANSPORT_MODE_META[nextTicket.mode].label}
+                  </span>
+                </div>
+
+                <div className="text-right">
+                  <div className="font-mono-code text-4xl sm:text-5xl font-bold tracking-tight text-[var(--text-primary)]">
+                    {shortCode(nextTicket.destinationId, nextTicket.destinationName)}
+                  </div>
+                  <div className="text-sm font-semibold text-[var(--text-secondary)] mt-1">
+                    {nextTicket.destinationName}
+                  </div>
+                </div>
+              </div>
+
+              {/* Perforated Tear Line */}
+              <div className="border-t-2 border-dashed border-[var(--border-strong)]" />
+
+              {/* Pass Details */}
+              <div className="grid grid-cols-3 gap-3 text-xs">
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Departure
+                  </div>
+                  <div className="font-bold text-sm text-[var(--text-primary)] mt-0.5">
+                    {formatShortDate(nextTicket.departureDate)}
+                  </div>
+                  <div className="font-mono-code text-xs text-[var(--text-secondary)]">
+                    {nextTicket.departureTime}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Seat / Ticket #
+                  </div>
+                  <div className="font-mono-code font-bold text-sm text-[var(--text-primary)] mt-0.5">
+                    Seat {nextTicket.seatNumbers.join(', ')}
+                  </div>
+                  <div className="font-mono-code text-xs text-[var(--text-secondary)] truncate">
+                    {nextTicket.ticketCode}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Total Fare
+                  </div>
+                  <div className="font-mono-code text-xl font-bold text-[var(--text-primary)] mt-0.5">
+                    {formatMoney(nextTicket.totalFarePhp, currency)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-1 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+                  <ShieldCheck className="w-4 h-4 text-[var(--text-primary)]" />
+                  Verified Digital Stamp
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActivePage('tickets')}
+                  className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  Open QR Pass <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="py-12 text-center space-y-3">
+              <div className="text-sm font-bold">No active boarding pass</div>
+              <button
+                type="button"
+                onClick={() => setActivePage('tickets')}
+                className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
+              >
+                Browse routes
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* High-Contrast Inverted "Next Stop Spotlight" Card */}
+        {spotlightDest && (
+          <div className="lg:col-span-5 rounded-3xl p-6 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex flex-col justify-between gap-5">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest opacity-80">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Next Stop Spotlight
+                </span>
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(spotlightDest.id)}
+                  className="p-2 rounded-full border border-current/25 hover:bg-current/10 transition-colors cursor-pointer"
+                  title={spotlightDest.wishlist ? 'Saved to wishlist' : 'Save to wishlist'}
+                >
+                  <Bookmark
+                    className="w-4 h-4"
+                    fill={spotlightDest.wishlist ? 'currentColor' : 'none'}
+                  />
+                </button>
+              </div>
+
+              <div>
+                <h2 className="font-sketch text-4xl font-bold leading-tight">
+                  {spotlightDest.name}
+                </h2>
+                <div className="text-xs opacity-75 mt-1">
+                  {spotlightDest.province}, {spotlightDest.region} · {spotlightDest.country}
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed opacity-85">
+                {spotlightDest.description}
               </p>
+
+              {spotlightDest.friendRecommendedBy && spotlightDest.friendRecommendedBy.length > 0 && (
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full border border-current/25">
+                  Recommended by {spotlightDest.friendRecommendedBy.join(' & ')}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-current/20 space-y-3">
+              <div className="flex items-end justify-between">
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider opacity-70">
+                    Est. Transit Budget
+                  </div>
+                  <div className="font-mono-code text-2xl font-bold">
+                    {formatMoney(spotlightDest.estimatedBudgetPhp, currency)}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] uppercase tracking-wider opacity-70">
+                    Accessibility
+                  </div>
+                  <div className="font-mono-code text-sm font-bold">
+                    {spotlightDest.accessibilityScore}/100
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => focusDestinationOnMap(spotlightDest.id)}
+                  className="px-3.5 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  View on Map
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePage('discovery')}
+                  className="px-3.5 py-2.5 rounded-full text-xs font-bold border border-current/35 hover:bg-current/10 transition-colors inline-flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  More Stops →
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Unified "Explorer Pulse" Strip */}
+      <div className="larga-surface rounded-3xl p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
+        <button
+          type="button"
+          onClick={() => setActivePage('analytics')}
+          className="text-left pt-1 lg:pt-0 lg:pr-4 cursor-pointer group"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Distance Logged
+          </div>
+          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1 group-hover:underline">
+            {formatDistance(metrics.totalDistanceKm)}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+            {metrics.totalJourneys} trips · avg {formatDistance(metrics.averageDistanceKm)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePage('analytics')}
+          className="text-left pt-3 lg:pt-0 lg:px-4 cursor-pointer group"
+        >
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            <span>This Month</span>
+            <span className="font-mono-code">{budgetPct}%</span>
+          </div>
+          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1 group-hover:underline">
+            {formatMoney(metrics.thisMonthExpensesPhp, currency)}
+          </div>
+          <div className="mt-1.5 h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[var(--text-primary)]"
+              style={{ width: `${budgetPct}%` }}
+            />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePage('journeys')}
+          className="text-left pt-3 lg:pt-0 lg:px-4 cursor-pointer group"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Favorite Ride
+          </div>
+          <div className="text-2xl font-bold text-[var(--text-primary)] mt-1 inline-flex items-center gap-2 group-hover:underline">
+            <ModeIcon mode={metrics.mostUsedMode} className="w-5 h-5" />
+            {TRANSPORT_MODE_META[metrics.mostUsedMode].label}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+            {metrics.modesUsedCount} transport modes tried
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePage('challenges')}
+          className="text-left pt-3 lg:pt-0 lg:pl-4 cursor-pointer group"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Explorer Rank
+          </div>
+          <div className="text-2xl font-bold text-[var(--text-primary)] mt-1 inline-flex items-center gap-1.5 group-hover:underline">
+            <Award className="w-5 h-5" />
+            Level {metrics.explorerLevel}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
+            {metrics.explorerTitle} · {metrics.totalXp} XP
+          </div>
+        </button>
+      </div>
+
+      {/* 4. Bottom Story Row: Passport Stamps (5 cols) + Recent Rides Timeline (7 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Archipelago Passport Stamps */}
+        <div className="lg:col-span-5 larga-surface rounded-3xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+                <span className="ink-highlight">Passport Stamps</span>
+              </h2>
+              <span className="font-mono-code text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
+                {metrics.explorationPercent}%
+              </span>
             </div>
             <button
               type="button"
               onClick={() => setActivePage('explore')}
-              className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              Open Map <ArrowUpRight className="w-3.5 h-3.5" />
+              Open Map →
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {islandGroups.map((group) => {
               const all = state.destinations.filter((d) => d.islandGroup === group);
               const visited = all.filter((d) => d.visited);
               const pct = all.length ? Math.round((visited.length / all.length) * 100) : 0;
               return (
-                <div key={group} className="larga-elevated rounded-lg p-3.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--text-primary)]">{group}</span>
-                    <span className="font-mono-code text-[var(--text-secondary)]">
-                      {visited.length}/{all.length} ({pct}%)
-                    </span>
-                  </div>
-                  <div className="mt-2 h-1.5 rounded-full bg-[var(--bg-canvas)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-all"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
+                <StampRing
+                  key={group}
+                  label={group}
+                  pct={pct}
+                  countText={`${visited.length} of ${all.length} confirmed`}
+                />
               );
             })}
           </div>
 
-          {/* Recently Visited Strip */}
-          <div className="mt-5 pt-4 border-t border-[var(--border-hairline)]">
-            <div className="text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)] mb-2.5">
-              Recently Confirmed Destinations
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {recentlyVisited.map((dest) => (
-                <button
-                  key={dest.id}
-                  type="button"
-                  onClick={() => focusDestinationOnMap(dest.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span className="font-medium text-[var(--text-primary)]">{dest.name}</span>
-                  <span className="text-[var(--text-muted)]">
-                    · {formatShortDate(dest.visitedConfirmedAt || '')}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Upcoming Trips & Active Tickets */}
-        <div className="larga-surface rounded-xl p-5 flex flex-col">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-hairline)]">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Upcoming &amp; Active Tickets
-            </h2>
-            <button
-              type="button"
-              onClick={() => setActivePage('tickets')}
-              className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
-            >
-              Wallet <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="mt-3 space-y-2.5 flex-1">
-            {upcomingTickets.length === 0 ? (
-              <div className="text-xs text-[var(--text-secondary)] py-6 text-center">
-                No active tickets. Book a route in the Ticket Wallet.
-              </div>
-            ) : (
-              upcomingTickets.slice(0, 3).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActivePage('tickets')}
-                  className="w-full text-left larga-elevated rounded-lg p-3 hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                      {t.originName} → {t.destinationName}
-                    </span>
-                    <span
-                      className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${
-                        t.status === 'confirmed'
-                          ? 'bg-emerald-500/15 text-emerald-500'
-                          : 'bg-amber-500/15 text-amber-500'
-                      }`}
-                    >
-                      {t.status}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                    {t.operator} · {formatShortDate(t.departureDate)} at {t.departureTime}
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px]">
-                    <span className="inline-flex items-center gap-1 text-emerald-500 font-mono-code">
-                      <ShieldCheck className="w-3 h-3" />
-                      {t.ticketCode}
-                    </span>
-                    <span className="font-medium text-[var(--text-primary)]">
-                      {formatMoney(t.totalFarePhp, currency)}
-                    </span>
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Journeys + Personalized Recommendations */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Recent Transportation Transactions / Journeys */}
-        <div className="larga-surface rounded-xl p-5 lg:col-span-2">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-hairline)]">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Recent Journeys &amp; Transactions
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Automatically synced with your Analytics and Explore Map.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActivePage('journeys')}
-              className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
-            >
-              View All <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="divide-y divide-[var(--border-hairline)] mt-2">
-            {recentJourneys.map((j) => (
-              <div
-                key={j.id}
-                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+          <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap gap-1.5">
+            {recentlyVisited.map((dest) => (
+              <button
+                key={dest.id}
+                type="button"
+                onClick={() => focusDestinationOnMap(dest.id)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-[var(--text-primary)]">
-                      {j.originName} → {j.destinationName}
-                    </span>
-                    <ModeBadge mode={j.mode} />
-                    {j.linkedTicketId && (
-                      <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
-                        Ticket Linked
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    {j.operator} · {formatShortDate(j.date)} · {formatDistance(j.distanceKm)}
-                  </div>
-                </div>
-                <div className="text-sm font-semibold font-mono-code text-[var(--text-primary)] shrink-0">
-                  {formatMoney(j.farePhp, currency)}
-                </div>
-              </div>
+                <MapPin className="w-3 h-3" />
+                {dest.name}
+              </button>
             ))}
           </div>
         </div>
 
-        {/* Personalized Recommendations */}
-        <div className="larga-surface rounded-xl p-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-hairline)]">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Recommended Next Stops
+        {/* Connected-Dot Ride Timeline */}
+        <div className="lg:col-span-7 larga-surface rounded-3xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+              <span className="ink-highlight">Recent Rides</span>
             </h2>
             <button
               type="button"
-              onClick={() => setActivePage('discovery')}
-              className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+              onClick={() => setActivePage('journeys')}
+              className="text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              Discover <ArrowUpRight className="w-3.5 h-3.5" />
+              View All Trips →
             </button>
           </div>
 
-          <div className="mt-3 space-y-3">
-            {recommendations.map((dest) => (
+          <div className="relative pl-5 space-y-4 flex-1 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[1.5px] before:bg-[var(--border-hairline)]">
+            {recentJourneys.map((j) => (
               <div
-                key={dest.id}
-                className="larga-elevated rounded-lg p-3.5 space-y-2"
+                key={j.id}
+                className="relative flex items-center justify-between gap-3 py-0.5"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--text-primary)]">
-                      {dest.name}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      {dest.province}, {dest.country}
-                    </div>
+                <span className="absolute -left-5 top-1.5 w-3.5 h-3.5 rounded-full border-2 border-[var(--border-strong)] bg-[var(--bg-surface)]" />
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                    {j.originName} → {j.destinationName}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleWishlist(dest.id)}
-                    className={`p-1.5 rounded-lg border cursor-pointer ${
-                      dest.wishlist
-                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-500'
-                        : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                    title={dest.wishlist ? 'Remove from wishlist' : 'Add to wishlist'}
-                  >
-                    <Bookmark className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="text-xs text-[var(--text-muted)] flex items-center gap-2 flex-wrap mt-0.5">
+                    <span className="inline-flex items-center gap-1 text-[var(--text-secondary)] font-medium">
+                      <ModeIcon mode={j.mode} className="w-3 h-3 shrink-0" />
+                      {j.operator}
+                    </span>
+                    <span>·</span>
+                    <span>{formatShortDate(j.date)}</span>
+                    <span>·</span>
+                    <span className="font-mono-code">{formatDistance(j.distanceKm)}</span>
+                  </div>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)] line-clamp-2">
-                  {dest.description}
-                </p>
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <span className="font-mono-code text-[var(--text-primary)]">
-                    Est. {formatMoney(dest.estimatedBudgetPhp, currency)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => focusDestinationOnMap(dest.id)}
-                    className="text-xs font-medium underline underline-offset-2 text-[var(--text-primary)] cursor-pointer"
-                  >
-                    Inspect on map
-                  </button>
-                </div>
+                <span className="font-mono-code text-sm font-bold text-[var(--text-primary)] shrink-0">
+                  {formatMoney(j.farePhp, currency)}
+                </span>
               </div>
             ))}
           </div>
