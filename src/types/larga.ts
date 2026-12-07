@@ -74,6 +74,7 @@ export interface Journey {
   expenseSource: ExpenseSource;
   notes: string;
   photoLabel?: string;
+  receiptUrl?: string;
   visitConfirmed: boolean;
 }
 

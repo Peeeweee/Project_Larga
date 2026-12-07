@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   Search,
@@ -15,6 +15,9 @@ import {
   ArrowRight,
   X,
   Copy,
+  Camera,
+  Loader2,
+  Receipt,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { ExpenseSource, Journey, JourneyStatus, TransportMode } from '../types/larga';
@@ -35,6 +38,8 @@ import {
   TRANSPORT_MODE_META,
 } from '../utils/format';
 import { getCarriersForOrigin } from '../data/carriers';
+import { scanTicketImageLocally } from '../utils/ocrScanner';
+import { compressAvatarFile } from '../utils/accounts';
 
 interface JourneyFormState {
   originId: string;
@@ -49,6 +54,7 @@ interface JourneyFormState {
   expenseSource: ExpenseSource;
   linkedTicketId: string;
   notes: string;
+  receiptUrl?: string;
   visitConfirmed: boolean;
 }
 
@@ -65,6 +71,7 @@ const DEFAULT_FORM: JourneyFormState = {
   expenseSource: 'manual',
   linkedTicketId: '',
   notes: '',
+  receiptUrl: undefined,
   visitConfirmed: true,
 };
 
@@ -86,7 +93,66 @@ export const JourneysPage: React.FC = () => {
     setActivePage,
     pendingOpenLogTrip,
     clearPendingOpenLogTrip,
+    pushToast,
   } = useLarga();
+
+  const receiptScanRef = useRef<HTMLInputElement | null>(null);
+  const receiptAttachRef = useRef<HTMLInputElement | null>(null);
+  const [scanningReceipt, setScanningReceipt] = useState(false);
+
+  const handleScanReceiptInModal = async (file: File) => {
+    setScanningReceipt(true);
+    try {
+      const [thumb, res] = await Promise.all([
+        compressAvatarFile(file),
+        scanTicketImageLocally(file, state.destinations),
+      ]);
+      if (res.isTicket) {
+        const d = res.draft;
+        setForm((f) => ({
+          ...f,
+          originId: d.originId || f.originId,
+          destinationId: d.destinationId || f.destinationId,
+          mode: d.mode || f.mode,
+          operator: d.operator || f.operator,
+          farePhp: d.farePhp ? String(d.farePhp) : f.farePhp,
+          distanceKm: d.distanceKm ? String(d.distanceKm) : f.distanceKm,
+          date: d.date || f.date,
+          time: d.time || f.time,
+          receiptUrl: thumb,
+        }));
+        pushToast({
+          title: 'Receipt scanned & auto-filled',
+          description: `${d.operator} · ₱${d.farePhp} extracted and photo attached.`,
+          variant: 'success',
+        });
+      } else {
+        setForm((f) => ({ ...f, receiptUrl: thumb }));
+        pushToast({
+          title: 'Receipt photo attached',
+          description: 'Could not auto-read all fields — you can fill in the fare manually.',
+          variant: 'info',
+        });
+      }
+    } catch {
+      pushToast({
+        title: 'Could not process receipt image',
+        variant: 'warning',
+      });
+    } finally {
+      setScanningReceipt(false);
+    }
+  };
+
+  const handleAttachReceiptPhoto = async (file: File) => {
+    try {
+      const thumb = await compressAvatarFile(file);
+      setForm((f) => ({ ...f, receiptUrl: thumb }));
+      pushToast({ title: 'Receipt photo attached', variant: 'success' });
+    } catch {
+      pushToast({ title: 'Could not read receipt photo', variant: 'warning' });
+    }
+  };
 
   const [viewMode, setViewMode] = useState<'logbook' | 'table'>('logbook');
   const [search, setSearch] = useState('');
@@ -192,6 +258,7 @@ export const JourneysPage: React.FC = () => {
       expenseSource: j.expenseSource,
       linkedTicketId: j.linkedTicketId || '',
       notes: j.notes,
+      receiptUrl: j.receiptUrl,
       visitConfirmed: j.visitConfirmed,
     });
     setFormOpen(true);
@@ -218,6 +285,7 @@ export const JourneysPage: React.FC = () => {
       expenseSource: form.linkedTicketId ? ('ticket' as const) : form.expenseSource,
       linkedTicketId: form.linkedTicketId || undefined,
       notes: form.notes.trim(),
+      receiptUrl: form.receiptUrl,
       visitConfirmed: form.visitConfirmed,
     };
 
@@ -632,6 +700,87 @@ export const JourneysPage: React.FC = () => {
         maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleSubmit} className="space-y-5 text-xs">
+          {/* Seamless Receipt Scan & Photo Attach Bar (Zero Redundancy) */}
+          <input
+            ref={receiptScanRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleScanReceiptInModal(file);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={receiptAttachRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleAttachReceiptPhoto(file);
+              e.target.value = '';
+            }}
+          />
+
+          <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {form.receiptUrl ? (
+                <img
+                  src={form.receiptUrl}
+                  alt="Attached receipt"
+                  className="w-10 h-10 rounded-xl object-cover border border-[var(--border-strong)] shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+                  <Receipt className="w-4 h-4 text-[var(--text-primary)]" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="font-bold text-[var(--text-primary)]">
+                  {form.receiptUrl ? 'Receipt photo attached' : 'Have a paper receipt or stub?'}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  Scan to auto-fill fare &amp; operator, or attach a receipt photo as proof.
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                disabled={scanningReceipt}
+                onClick={() => receiptScanRef.current?.click()}
+                className="larga-btn-primary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {scanningReceipt ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ScanLine className="w-3.5 h-3.5" />
+                )}
+                {scanningReceipt ? 'Scanning...' : 'Scan & Auto-Fill'}
+              </button>
+              <button
+                type="button"
+                onClick={() => receiptAttachRef.current?.click()}
+                className="larga-btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                {form.receiptUrl ? 'Replace' : 'Attach Photo'}
+              </button>
+              {form.receiptUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, receiptUrl: undefined }))}
+                  title="Remove receipt photo"
+                  className="p-1.5 rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Branded Route Card with Swap Button */}
           <div className="larga-elevated rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -989,6 +1138,19 @@ export const JourneysPage: React.FC = () => {
                 <p className="text-[var(--text-primary)]">{detailJourney.notes}</p>
               </div>
             )}
+            {detailJourney.receiptUrl && (
+              <div className="larga-elevated rounded-2xl p-3 space-y-2">
+                <div className="font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                  <Receipt className="w-3.5 h-3.5" /> Attached Receipt Proof
+                </div>
+                <img
+                  src={detailJourney.receiptUrl}
+                  alt="Trip receipt"
+                  className="w-full max-h-48 object-contain rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
+                />
+              </div>
+            )}
+
             <div className="flex justify-end gap-2">
               <button
                 type="button"
