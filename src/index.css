@@ -89,8 +89,8 @@ body,
 }
 
 .larga-surface:hover {
-  transform: translate(-1.5px, -1.5px);
-  box-shadow: 4px 5px 0px var(--border-strong);
+  transform: translate(-3px, -3.5px);
+  box-shadow: 6px 7px 0px var(--border-strong);
 }
 
 .larga-elevated {
@@ -101,8 +101,8 @@ body,
 
 .larga-elevated:hover {
   border-color: var(--border-strong);
-  transform: translate(-1px, -1px);
-  box-shadow: 2.5px 3px 0px var(--border-hairline);
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4.5px 0px var(--border-strong);
 }
 
 .larga-dropzone {
@@ -113,8 +113,8 @@ body,
 
 .larga-dropzone:hover {
   background-color: var(--bg-elevated);
-  transform: translate(-2px, -2px);
-  box-shadow: 5px 6px 0px var(--border-strong);
+  transform: translate(-3px, -3px);
+  box-shadow: 6px 7px 0px var(--border-strong);
 }
 
 .larga-divider {
@@ -156,7 +156,7 @@ body,
   background: linear-gradient(
     105deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.42) 50%,
     transparent 100%
   );
   transform: skewX(-18deg);
@@ -168,7 +168,7 @@ body,
   background: linear-gradient(
     105deg,
     transparent 0%,
-    color-mix(in srgb, var(--text-primary) 12%, transparent) 50%,
+    color-mix(in srgb, var(--text-primary) 18%, transparent) 50%,
     transparent 100%
   );
 }
@@ -187,8 +187,8 @@ body,
 }
 
 .larga-btn-primary:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 4px 5px 0px var(--border-strong);
+  transform: translate(-2.5px, -3px);
+  box-shadow: 5px 6px 0px var(--border-strong);
 }
 
 .larga-btn-primary:active {
@@ -206,8 +206,8 @@ body,
 
 .larga-btn-secondary:hover {
   background-color: var(--bg-elevated);
-  transform: translate(-2px, -2px);
-  box-shadow: 3.5px 4.5px 0px var(--border-strong);
+  transform: translate(-2.5px, -3px);
+  box-shadow: 4.5px 5.5px 0px var(--border-strong);
 }
 
 .larga-btn-secondary:active {
