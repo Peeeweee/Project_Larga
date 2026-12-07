@@ -20,18 +20,23 @@ import type { PageId } from '../../types/larga';
 import { useLarga } from '../../context/LargaContext';
 import { PillToggle } from '../ui/Primitives';
 
-const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
+const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'scan', label: 'Scan Ticket', icon: <ScanLine className="w-4 h-4" /> },
   { id: 'dashboard', label: 'Home', icon: <LayoutDashboard className="w-4 h-4" /> },
   { id: 'explore', label: 'Explore', icon: <MapIcon className="w-4 h-4" /> },
   { id: 'journeys', label: 'My Trips', icon: <Route className="w-4 h-4" /> },
   { id: 'tickets', label: 'Tickets', icon: <Ticket className="w-4 h-4" /> },
   { id: 'analytics', label: 'Spending', icon: <BarChart3 className="w-4 h-4" /> },
+];
+
+const HEADER_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'friends', label: 'Friends', icon: <Users className="w-4 h-4" /> },
   { id: 'challenges', label: 'Badges', icon: <Trophy className="w-4 h-4" /> },
   { id: 'profile', label: 'Passport', icon: <UserCircle2 className="w-4 h-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
 ];
+
+const ALL_NAV_ITEMS = [...SIDEBAR_NAV_ITEMS, ...HEADER_NAV_ITEMS];
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { state, activePage, setActivePage, setTheme, toasts, dismissToast } = useLarga();
@@ -44,16 +49,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     (f) => f.status === 'pending_incoming'
   ).length;
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === activePage) ?? NAV_ITEMS[0];
+  const currentNav = ALL_NAV_ITEMS.find((n) => n.id === activePage) ?? SIDEBAR_NAV_ITEMS[0];
 
   const handleSelectPage = (id: PageId) => {
     setActivePage(id);
     setMobileOpen(false);
   };
 
-  const SidebarContent = (
+  const renderSidebarContent = (includeHeaderItemsForMobile: boolean) => (
     <div className="flex flex-col h-full">
-      {/* Brand header in B&W Know-Ta!/MiCrolor! style */}
+      {/* Brand header */}
       <div className="h-15 px-5 flex items-center justify-between border-b border-[var(--border-hairline)]">
         <button
           type="button"
@@ -76,23 +81,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </button>
       </div>
 
-      {/* Navigation with tactile pill active state */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
-        {NAV_ITEMS.map((item) => {
+      {/* Core Travel Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        {SIDEBAR_NAV_ITEMS.map((item) => {
           const active = item.id === activePage;
           const badge =
-            item.id === 'tickets' && activeTicketsCount > 0
-              ? activeTicketsCount
-              : item.id === 'friends' && pendingFriendsCount > 0
-              ? pendingFriendsCount
-              : null;
+            item.id === 'tickets' && activeTicketsCount > 0 ? activeTicketsCount : null;
 
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => handleSelectPage(item.id)}
-              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-full text-[13px] font-bold transition-all cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-full text-[13px] font-bold transition-all cursor-pointer ${
                 active
                   ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] shadow-[2px_2.5px_0px_var(--border-hairline)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] border-2 border-transparent'
@@ -116,6 +117,39 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </button>
           );
         })}
+
+        {/* Mobile-only access to header items */}
+        {includeHeaderItemsForMobile && (
+          <div className="pt-3 mt-3 border-t border-[var(--border-hairline)] space-y-1">
+            {HEADER_NAV_ITEMS.map((item) => {
+              const active = item.id === activePage;
+              const badge =
+                item.id === 'friends' && pendingFriendsCount > 0 ? pendingFriendsCount : null;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectPage(item.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-full text-[13px] font-bold transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] border-2 border-transparent'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {badge !== null && (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-hairline)]">
+                      {badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {/* Clean User Footer */}
@@ -143,9 +177,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   return (
     <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 bg-[var(--bg-surface)] border-r-[1.5px] border-[var(--border-strong)] z-30">
-        {SidebarContent}
+      {/* Desktop Sidebar (Clean 6 Core Travel Items) */}
+      <aside className="hidden lg:flex lg:w-56 lg:flex-col lg:fixed lg:inset-y-0 bg-[var(--bg-surface)] border-r-[1.5px] border-[var(--border-strong)] z-30">
+        {renderSidebarContent(false)}
       </aside>
 
       {/* Mobile Drawer */}
@@ -153,14 +187,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div className="fixed inset-0 bg-black/45" onClick={() => setMobileOpen(false)} />
           <aside className="relative w-60 max-w-[80vw] bg-[var(--bg-surface)] border-r-[1.5px] border-[var(--border-strong)] z-50">
-            {SidebarContent}
+            {renderSidebarContent(true)}
           </aside>
         </div>
       )}
 
       {/* Main Column */}
-      <div className="flex-1 flex flex-col lg:pl-60 min-w-0">
-        {/* Clean Top Header */}
+      <div className="flex-1 flex flex-col lg:pl-56 min-w-0">
+        {/* Top Header with Friends, Badges, Passport, Settings + Theme Switcher */}
         <header className="sticky top-0 z-20 h-15 bg-[var(--bg-surface)]/95 backdrop-blur border-b-[1.5px] border-[var(--border-strong)] px-4 sm:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -176,7 +210,43 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </span>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Upper Header Navigation: Friends, Badges, Passport, Settings */}
+            <div className="hidden md:flex items-center gap-1.5 mr-1">
+              {HEADER_NAV_ITEMS.map((item) => {
+                const active = item.id === activePage;
+                const badge =
+                  item.id === 'friends' && pendingFriendsCount > 0 ? pendingFriendsCount : null;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectPage(item.id)}
+                    title={item.label}
+                    className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border-[1.5px] transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)] shadow-[1.5px_2px_0px_var(--border-hairline)]'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {item.icon}
+                    <span className="hidden xl:inline">{item.label}</span>
+                    {badge !== null && (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${
+                          active
+                            ? 'bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)]'
+                            : 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)]'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
             <PillToggle
               size="sm"
               value={state.settings.theme}
@@ -197,7 +267,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Toast Notifications */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)]">
+        <div className="fixed bottom-5 right-5 z-[1300] flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)]">
           {toasts.map((t) => (
             <div
               key={t.id}
