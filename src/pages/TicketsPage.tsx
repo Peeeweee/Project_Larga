@@ -12,6 +12,9 @@ import {
   ScanLine,
   ArrowRight,
   Plus,
+  Send,
+  Archive,
+  CalendarPlus,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { AvailableRoute, Ticket, TicketStatus, TransportMode } from '../types/larga';
@@ -83,6 +86,8 @@ export const TicketsPage: React.FC = () => {
     validateAndBoardTicket,
     requestRefundTicket,
     confirmPendingTicket,
+    archiveTicket,
+    transferTicketToFriend,
     setActivePage,
   } = useLarga();
 
@@ -104,9 +109,40 @@ export const TicketsPage: React.FC = () => {
     | { type: 'refund'; ticket: Ticket }
     | { type: 'board'; ticket: Ticket }
     | { type: 'confirm'; ticket: Ticket }
+    | { type: 'archive'; ticket: Ticket }
+    | { type: 'transfer'; ticket: Ticket; friendId: string; friendName: string }
     | { type: 'book'; route: AvailableRoute }
     | null
   >(null);
+
+  const [transferModalTicket, setTransferModalTicket] = useState<Ticket | null>(null);
+  const activeFriends = state.friends.filter((f) => f.status === 'friend');
+  const [transferFriendId, setTransferFriendId] = useState<string>(activeFriends[0]?.id || '');
+
+  const handleDownloadIcs = (ticket: Ticket) => {
+    const dt = ticket.departureDate.replace(/-/g, '');
+    const tm = (ticket.departureTime || '08:00').replace(/:/g, '').padEnd(6, '0').slice(0, 6);
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Larga//Digital Boarding Pass//EN',
+      'BEGIN:VEVENT',
+      `UID:${ticket.ticketCode}@larga.ph`,
+      `DTSTART:${dt}T${tm}`,
+      `SUMMARY:Larga Trip: ${ticket.originName} to ${ticket.destinationName} (${ticket.operator})`,
+      `DESCRIPTION:Ticket #${ticket.ticketCode} | Seat: ${ticket.seatNumbers.join(', ')} | Verified on Larga SHA-256 Chain`,
+      `LOCATION:${ticket.originName}`,
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${ticket.ticketCode}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const currency = state.settings.currency;
 
@@ -490,6 +526,49 @@ export const TicketsPage: React.FC = () => {
                           Verify Stamp
                         </button>
                       </div>
+
+                      {/* Secondary Utility Row: Transfer / Add to Calendar / Archive Past Ticket */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {activeTicket.status === 'confirmed' && activeFriends.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTransferFriendId(activeFriends[0]?.id || '');
+                              setTransferModalTicket(activeTicket);
+                            }}
+                            className="larga-btn-secondary flex-1 py-2 px-3 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            Transfer Pass
+                          </button>
+                        )}
+                        {(activeTicket.status === 'confirmed' ||
+                          activeTicket.status === 'pending') && (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadIcs(activeTicket)}
+                            className="larga-btn-secondary flex-1 py-2 px-3 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                            Add to Calendar (.ics)
+                          </button>
+                        )}
+                        {(activeTicket.status === 'used' ||
+                          activeTicket.status === 'refunded' ||
+                          activeTicket.status === 'expired' ||
+                          activeTicket.status === 'cancelled') && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingTicketAction({ type: 'archive', ticket: activeTicket })
+                            }
+                            className="larga-btn-secondary flex-1 py-2 px-3 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            Archive from Wallet
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Collapsible Technical Stamp Details */}
@@ -762,7 +841,73 @@ export const TicketsPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Branded Confirmation Notifier for Ticket Transactions (Refund, Board, Confirm, Book) */}
+      {/* Transfer Ticket to Friend Modal */}
+      <Modal
+        open={Boolean(transferModalTicket)}
+        onClose={() => setTransferModalTicket(null)}
+        title="Transfer Digital Pass"
+        subtitle={
+          transferModalTicket
+            ? `${transferModalTicket.ticketCode} · ${transferModalTicket.originName} → ${transferModalTicket.destinationName}`
+            : undefined
+        }
+        maxWidthClass="max-w-md"
+      >
+        {transferModalTicket && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const recipient = activeFriends.find((f) => f.id === transferFriendId);
+              if (!recipient) return;
+              setPendingTicketAction({
+                type: 'transfer',
+                ticket: transferModalTicket,
+                friendId: recipient.id,
+                friendName: recipient.name,
+              });
+              setTransferModalTicket(null);
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                Select Recipient Friend
+              </label>
+              <LargaSelect
+                value={transferFriendId}
+                onChange={setTransferFriendId}
+                options={activeFriends.map((f) => ({
+                  value: f.id,
+                  label: f.name,
+                  sublabel: f.username,
+                }))}
+              />
+            </div>
+            <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-3.5 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+              Transferring reassigns ownership of this boarding pass to your friend&apos;s Travel
+              Pass and records a permanent transfer stamp on your SHA-256 Travel Chain.
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTransferModalTicket(null)}
+                className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="larga-btn-primary px-5 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Continue Transfer
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Branded Confirmation Notifier for Ticket Transactions (Refund, Board, Confirm, Book, Archive, Transfer) */}
       <ConfirmDialog
         open={Boolean(pendingTicketAction)}
         onClose={() => setPendingTicketAction(null)}
@@ -774,48 +919,72 @@ export const TicketsPage: React.FC = () => {
             validateAndBoardTicket(pendingTicketAction.ticket.id, alsoLogJourney);
           } else if (pendingTicketAction.type === 'confirm') {
             confirmPendingTicket(pendingTicketAction.ticket.id);
+          } else if (pendingTicketAction.type === 'archive') {
+            archiveTicket(pendingTicketAction.ticket.id);
+          } else if (pendingTicketAction.type === 'transfer') {
+            transferTicketToFriend(pendingTicketAction.ticket.id, pendingTicketAction.friendId);
           } else if (pendingTicketAction.type === 'book') {
             executeConfirmedBooking(pendingTicketAction.route);
           }
         }}
         actionType={
-          pendingTicketAction?.type === 'refund' ? 'refund' : 'transaction'
+          pendingTicketAction?.type === 'refund'
+            ? 'refund'
+            : pendingTicketAction?.type === 'archive'
+              ? 'archive'
+              : 'transaction'
         }
         badge={
           pendingTicketAction?.type === 'refund'
             ? 'REFUND · SHA-256 BLOCK'
             : pendingTicketAction?.type === 'board'
               ? 'BOARDING · SHA-256 BLOCK'
-              : pendingTicketAction?.type === 'book'
-                ? 'ISSUE PASS · SHA-256 BLOCK'
-                : 'CONFIRM TICKET'
+              : pendingTicketAction?.type === 'archive'
+                ? 'ARCHIVE TICKET'
+                : pendingTicketAction?.type === 'transfer'
+                  ? 'TRANSFER · SHA-256 BLOCK'
+                  : pendingTicketAction?.type === 'book'
+                    ? 'ISSUE PASS · SHA-256 BLOCK'
+                    : 'CONFIRM TICKET'
         }
         title={
           pendingTicketAction?.type === 'refund'
             ? 'Refund this ticket?'
             : pendingTicketAction?.type === 'board'
               ? 'Validate & board now?'
-              : pendingTicketAction?.type === 'book'
-                ? 'Issue verified digital pass?'
-                : 'Confirm pending ticket?'
+              : pendingTicketAction?.type === 'archive'
+                ? 'Archive this past ticket?'
+                : pendingTicketAction?.type === 'transfer'
+                  ? `Transfer pass to ${pendingTicketAction.friendName}?`
+                  : pendingTicketAction?.type === 'book'
+                    ? 'Issue verified digital pass?'
+                    : 'Confirm pending ticket?'
         }
         description={
           pendingTicketAction?.type === 'refund'
             ? 'Refunding will permanently void this QR boarding pass and append a tamper-proof TICKET_REFUNDED block to your Travel Chain.'
             : pendingTicketAction?.type === 'board'
               ? `This will mark your pass as boarded, record a TICKET_BOARDED block on your Travel Chain${alsoLogJourney ? ', and log the trip to My Trips' : ''}.`
-              : pendingTicketAction?.type === 'book'
-                ? 'This will issue a scannable digital boarding pass and stamp a verified TICKET_ISSUED block onto your Tamper-Proof Travel Chain.'
-                : 'Confirming activates this digital pass for QR boarding.'
+              : pendingTicketAction?.type === 'archive'
+                ? 'This removes the past ticket from your active wallet list. Its cryptographic proof stays preserved in your Tamper-Proof Travel Chain.'
+                : pendingTicketAction?.type === 'transfer'
+                  ? `This will transfer ticket ownership to ${pendingTicketAction.friendName} and seal a permanent transfer block onto your SHA-256 Travel Chain.`
+                  : pendingTicketAction?.type === 'book'
+                    ? 'This will issue a scannable digital boarding pass and stamp a verified TICKET_ISSUED block onto your Tamper-Proof Travel Chain.'
+                    : 'Confirming activates this digital pass for QR boarding.'
         }
         confirmLabel={
           pendingTicketAction?.type === 'refund'
             ? 'Yes, Refund Ticket'
             : pendingTicketAction?.type === 'board'
               ? 'Yes, Board Now'
-              : pendingTicketAction?.type === 'book'
-                ? 'Issue & Stamp Pass'
-                : 'Confirm Ticket'
+              : pendingTicketAction?.type === 'archive'
+                ? 'Yes, Archive Ticket'
+                : pendingTicketAction?.type === 'transfer'
+                  ? 'Yes, Transfer Pass'
+                  : pendingTicketAction?.type === 'book'
+                    ? 'Issue & Stamp Pass'
+                    : 'Confirm Ticket'
         }
         details={
           pendingTicketAction?.type === 'book'
@@ -831,19 +1000,28 @@ export const TicketsPage: React.FC = () => {
                   value: `${formatMoney(pendingTicketAction.route.farePhp * bookPassengers, currency)} (×${bookPassengers})`,
                 },
               ]
-            : pendingTicketAction
+            : pendingTicketAction?.type === 'transfer'
               ? [
                   { label: 'Ticket #', value: pendingTicketAction.ticket.ticketCode },
+                  { label: 'Recipient', value: pendingTicketAction.friendName },
                   {
                     label: 'Route',
                     value: `${pendingTicketAction.ticket.originName} → ${pendingTicketAction.ticket.destinationName}`,
                   },
-                  {
-                    label: 'Fare',
-                    value: formatMoney(pendingTicketAction.ticket.totalFarePhp, currency),
-                  },
                 ]
-              : undefined
+              : pendingTicketAction
+                ? [
+                    { label: 'Ticket #', value: pendingTicketAction.ticket.ticketCode },
+                    {
+                      label: 'Route',
+                      value: `${pendingTicketAction.ticket.originName} → ${pendingTicketAction.ticket.destinationName}`,
+                    },
+                    {
+                      label: 'Fare',
+                      value: formatMoney(pendingTicketAction.ticket.totalFarePhp, currency),
+                    },
+                  ]
+                : undefined
         }
       />
     </div>

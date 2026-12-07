@@ -14,6 +14,7 @@ import {
   ScanLine,
   ArrowRight,
   X,
+  Copy,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { ExpenseSource, Journey, JourneyStatus, TransportMode } from '../types/larga';
@@ -79,6 +80,7 @@ export const JourneysPage: React.FC = () => {
     addJourney,
     updateJourney,
     deleteJourney,
+    duplicateJourney,
     focusDestinationOnMap,
     setActivePage,
     pendingOpenLogTrip,
@@ -523,6 +525,14 @@ export const JourneysPage: React.FC = () => {
                           title="Show on Explore Map"
                         >
                           <MapPin className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => duplicateJourney(j.id)}
+                          className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
+                          title="Repeat ride today"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
