@@ -300,6 +300,17 @@ function parseExtractedTicketText(
     ticketScore += 2;
   }
 
+  // Raw GPS coordinates pattern check (e.g. 7.0731, 125.6128 from ride-hailing or dropped pins)
+  const gpsMatch = cleaned.match(/(-?\d{1,2}\.\d{3,6})\s*[,°\s]+\s*(-?\d{1,3}\.\d{3,6})/);
+  if (gpsMatch) {
+    const lat = parseFloat(gpsMatch[1]);
+    const lng = parseFloat(gpsMatch[2]);
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      ticketScore += 4;
+      matchedKeywords.push(`GPS ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+    }
+  }
+
   // City mentions in order of appearance
   const cityHits: { index: number; destId: string }[] = [];
   for (const entry of CITY_ALIASES) {

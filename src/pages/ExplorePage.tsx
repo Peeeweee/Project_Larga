@@ -26,12 +26,18 @@ import { ModeBadge, PillToggle } from '../components/ui/Primitives';
 import { formatMoney, formatShortDate } from '../utils/format';
 
 interface GlobalPlaceResult {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  type?: string;
+  id: string;
+  name: string;
+  subtitle: string;
+  street?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  lat: number;
+  lng: number;
 }
+
+const COORD_REGEX = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
 
 export const ExplorePage: React.FC = () => {
   const {
@@ -59,7 +65,74 @@ export const ExplorePage: React.FC = () => {
   const [searchFocused, setSearchFocused] = useState(false);
   const [globalResults, setGlobalResults] = useState<GlobalPlaceResult[]>([]);
   const [searchingGlobal, setSearchingGlobal] = useState(false);
-  const [customPin, setCustomPin] = useState<CustomFocusPin | null>(null);
+  const [customPin, setCustomPin] = useState<
+    (CustomFocusPin & {
+      address?: string;
+      city?: string;
+      country?: string;
+      resolving?: boolean;
+    }) | null
+  >(null);
+
+  /** Reverse-geocodes any dropped coordinate on Earth via fast free Photon API */
+  const inspectCoordinates = async (lat: number, lng: number, zoom = 17) => {
+    setSelectedId(null);
+    setCustomPin({
+      lat,
+      lng,
+      label: 'Scanning coordinates...',
+      address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      zoom,
+      resolving: true,
+    });
+
+    try {
+      const res = await fetch(
+        `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const feat = data?.features?.[0];
+        const p = feat?.properties || {};
+        const primary =
+          p.name ||
+          [p.housenumber, p.street].filter(Boolean).join(' ') ||
+          p.district ||
+          p.city ||
+          p.county ||
+          p.state ||
+          p.country ||
+          'Dropped Location';
+        const parts = [p.street, p.district, p.city || p.county, p.state, p.country].filter(
+          (v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx && v !== primary
+        );
+        setCustomPin({
+          lat,
+          lng,
+          label: primary,
+          address: parts.join(', ') || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+          city: p.city || p.county || p.state || primary,
+          country: p.country || 'World',
+          zoom,
+          resolving: false,
+        });
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+
+    setCustomPin({
+      lat,
+      lng,
+      label: `Pinned (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
+      address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      city: 'Custom Location',
+      country: 'World',
+      zoom,
+      resolving: false,
+    });
+  };
 
   useEffect(() => {
     if (focusedDestinationId) {
@@ -78,32 +151,78 @@ export const ExplorePage: React.FC = () => {
       .slice(0, 4);
   }, [state.destinations, searchQuery]);
 
-  // Debounced live global street/city search via OpenStreetMap Nominatim
+  // Fast worldwide street, landmark, city, and raw coordinate search (Photon by Komoot — 100% free)
   useEffect(() => {
     const q = searchQuery.trim();
-    if (q.length < 3) {
+    if (q.length < 2) {
       setGlobalResults([]);
       setSearchingGlobal(false);
       return;
     }
+
+    // Direct coordinate entry (e.g., "7.0731, 125.6128")
+    const coordMatch = q.match(COORD_REGEX);
+    if (coordMatch) {
+      const lat = parseFloat(coordMatch[1]);
+      const lng = parseFloat(coordMatch[2]);
+      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        setGlobalResults([
+          {
+            id: `coord-${lat}-${lng}`,
+            name: `Jump to ${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+            subtitle: 'Scan & inspect exact street coordinates',
+            lat,
+            lng,
+          },
+        ]);
+        setSearchingGlobal(false);
+        return;
+      }
+    }
+
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setSearchingGlobal(true);
       try {
         const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`,
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6`,
           { signal: controller.signal }
         );
         if (res.ok) {
-          const data = (await res.json()) as GlobalPlaceResult[];
-          setGlobalResults(data);
+          const data = await res.json();
+          const mapped: GlobalPlaceResult[] = (data.features || []).map(
+            (f: {
+              geometry: { coordinates: [number, number] };
+              properties: Record<string, string | number | undefined>;
+            }, idx: number) => {
+              const p = f.properties || {};
+              const name = String(
+                p.name || p.street || p.city || p.state || p.country || 'Place'
+              );
+              const sub = [p.street, p.city, p.state, p.country]
+                .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i && v !== name)
+                .join(', ');
+              return {
+                id: `${p.osm_id || idx}-${idx}`,
+                name,
+                subtitle: sub || String(p.country || 'World'),
+                street: p.street ? String(p.street) : undefined,
+                city: p.city ? String(p.city) : undefined,
+                state: p.state ? String(p.state) : undefined,
+                country: p.country ? String(p.country) : undefined,
+                lat: f.geometry.coordinates[1],
+                lng: f.geometry.coordinates[0],
+              };
+            }
+          );
+          setGlobalResults(mapped);
         }
       } catch {
         // ignore abort or network errors
       } finally {
         setSearchingGlobal(false);
       }
-    }, 420);
+    }, 260);
 
     return () => {
       window.clearTimeout(timer);
@@ -135,12 +254,22 @@ export const ExplorePage: React.FC = () => {
     `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
 
   const handleSelectGlobalResult = (item: GlobalPlaceResult) => {
-    const lat = parseFloat(item.lat);
-    const lng = parseFloat(item.lon);
-    const shortName = item.display_name.split(',')[0].trim();
-    setSelectedId(null);
-    setCustomPin({ lat, lng, label: shortName, zoom: 16 });
     setSearchFocused(false);
+    if (item.id.startsWith('coord-')) {
+      void inspectCoordinates(item.lat, item.lng, 17);
+      return;
+    }
+    setSelectedId(null);
+    setCustomPin({
+      lat: item.lat,
+      lng: item.lng,
+      label: item.name,
+      address: item.subtitle,
+      city: item.city || item.state || item.name,
+      country: item.country || 'World',
+      zoom: item.street ? 17 : 15,
+      resolving: false,
+    });
   };
 
   const handleSaveCustomPinToMap = () => {
@@ -150,9 +279,9 @@ export const ExplorePage: React.FC = () => {
       id,
       name: customPin.label,
       level: 'city',
-      province: 'Custom Location',
-      region: 'Global',
-      country: 'World',
+      province: customPin.city || 'Custom Location',
+      region: customPin.country === 'Philippines' ? 'Philippines' : 'Global',
+      country: customPin.country || 'World',
       islandGroup: 'International',
       lat: customPin.lat,
       lng: customPin.lng,
@@ -162,8 +291,10 @@ export const ExplorePage: React.FC = () => {
       category: 'international',
       estimatedBudgetPhp: 2500,
       transportModes: ['bus', 'taxi', 'train', 'airplane'],
-      description: `Pinned directly from the Explore Map (${customPin.lat.toFixed(4)}, ${customPin.lng.toFixed(4)}).`,
-      nearbyAttractions: ['Street-level pin'],
+      description:
+        customPin.address ||
+        `Pinned from Explore Map (${customPin.lat.toFixed(4)}, ${customPin.lng.toFixed(4)}).`,
+      nearbyAttractions: [customPin.label],
       accessibilityScore: 85,
     };
     addCustomDestination(newDest);
@@ -223,13 +354,7 @@ export const ExplorePage: React.FC = () => {
           heightClass="h-full"
           customFocusPin={customPin}
           onMapClickCoordinate={(lat, lng) => {
-            setSelectedId(null);
-            setCustomPin({
-              lat,
-              lng,
-              label: `Dropped Pin`,
-              zoom: 16,
-            });
+            void inspectCoordinates(lat, lng, 17);
           }}
         />
 
@@ -312,18 +437,16 @@ export const ExplorePage: React.FC = () => {
                     </div>
                     {globalResults.map((item) => (
                       <button
-                        key={item.place_id}
+                        key={item.id}
                         type="button"
                         onClick={() => handleSelectGlobalResult(item)}
                         className="w-full px-2.5 py-2 rounded-xl text-left hover:bg-[var(--bg-elevated)] flex items-start gap-2 cursor-pointer"
                       >
                         <Globe className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--text-secondary)]" />
                         <div className="min-w-0">
-                          <div className="text-xs font-bold truncate">
-                            {item.display_name.split(',')[0]}
-                          </div>
+                          <div className="text-xs font-bold truncate">{item.name}</div>
                           <div className="text-[10px] text-[var(--text-muted)] line-clamp-1">
-                            {item.display_name}
+                            {item.subtitle}
                           </div>
                         </div>
                       </button>
@@ -526,24 +649,40 @@ export const ExplorePage: React.FC = () => {
               customPin && (
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2 pb-3 border-b border-[var(--border-hairline)]">
-                    <div>
-                      <span className="text-[10px] font-mono-code uppercase font-bold px-2 py-0.5 rounded-full bg-[var(--bg-elevated)]">
-                        Street / Global Pin
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-mono-code uppercase font-bold px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] inline-flex items-center gap-1">
+                        {customPin.resolving && <Loader2 className="w-2.5 h-2.5 animate-spin" />}
+                        {customPin.resolving ? 'Scanning Coordinates' : 'Street / Coordinate Pin'}
                       </span>
-                      <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)] mt-1">
+                      <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)] mt-1 leading-tight">
                         {customPin.label}
                       </h2>
-                      <div className="font-mono-code text-[11px] text-[var(--text-muted)]">
+                      {customPin.address && (
+                        <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                          {customPin.address}
+                        </div>
+                      )}
+                      <div className="font-mono-code text-[11px] text-[var(--text-muted)] mt-0.5">
                         {customPin.lat.toFixed(5)}, {customPin.lng.toFixed(5)}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setCustomPin(null)}
-                      className="p-1.5 rounded-full border border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                      className="p-1.5 rounded-full border border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
+                  </div>
+
+                  {/* Live Street / Aerial Embed Preview (Free, No API Key) */}
+                  <div className="rounded-xl overflow-hidden border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] h-36">
+                    <iframe
+                      title="Street preview"
+                      src={`https://maps.google.com/maps?q=${customPin.lat},${customPin.lng}&t=k&z=18&output=embed`}
+                      className="w-full h-full border-0"
+                      loading="lazy"
+                    />
                   </div>
 
                   <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
