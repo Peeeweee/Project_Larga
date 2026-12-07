@@ -30,7 +30,6 @@ import { useLarga } from '../../context/LargaContext';
 import { ConfirmDialog } from '../ui/Primitives';
 import { LargaLogo } from '../ui/LargaLogo';
 import { CommandSearch } from './CommandSearch';
-import { AccountSwitchOverlay } from '../intro/AccountSwitchOverlay';
 import type { LargaAccount } from '../../utils/accounts';
 
 const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
@@ -61,9 +60,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setTheme,
     toasts,
     dismissToast,
-    switchAccount,
     openAuthScreen,
-    signOut,
+    startSwitchAccountTransition,
+    startSignOutTransition,
     markNotificationRead,
     markAllNotificationsRead,
     clearAllNotifications,
@@ -75,8 +74,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [confirmClearNotifsOpen, setConfirmClearNotifsOpen] = useState(false);
   const [commandSearchOpen, setCommandSearchOpen] = useState(false);
   const [pendingSwitchAccount, setPendingSwitchAccount] = useState<LargaAccount | null>(null);
-  const [switchingAccountOverlay, setSwitchingAccountOverlay] = useState<LargaAccount | null>(null);
-  const [signingOutOverlay, setSigningOutOverlay] = useState(false);
 
   const notifRef = useRef<HTMLDivElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
@@ -607,7 +604,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         onClose={() => setPendingSwitchAccount(null)}
         onConfirm={() => {
           if (!pendingSwitchAccount) return;
-          setSwitchingAccountOverlay(pendingSwitchAccount);
+          startSwitchAccountTransition(pendingSwitchAccount);
         }}
         actionType="transaction"
         badge="SWITCH PASSPORT"
@@ -624,21 +621,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             : undefined
         }
       />
-
-      {/* Scene-4-Style Passport Cover Account Switch Loading Transition */}
-      {switchingAccountOverlay && (
-        <AccountSwitchOverlay
-          targetName={switchingAccountOverlay.name}
-          targetHandle={switchingAccountOverlay.username}
-          targetAvatarUrl={switchingAccountOverlay.avatarUrl}
-          targetInitials={switchingAccountOverlay.avatarInitials}
-          onComplete={() => {
-            const targetId = switchingAccountOverlay.id;
-            setSwitchingAccountOverlay(null);
-            switchAccount(targetId);
-          }}
-        />
-      )}
 
       {/* Branded Confirmation Notifier for Clear Notifications */}
       <ConfirmDialog
@@ -659,7 +641,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <ConfirmDialog
         open={confirmSignOutOpen}
         onClose={() => setConfirmSignOutOpen(false)}
-        onConfirm={() => setSigningOutOverlay(true)}
+        onConfirm={() => startSignOutTransition()}
         actionType="archive"
         badge="SIGN OUT"
         title="Sign out of Larga?"
@@ -670,20 +652,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           { label: 'Handle', value: state.profile.username },
         ]}
       />
-
-      {signingOutOverlay && (
-        <AccountSwitchOverlay
-          mode="signout"
-          targetName={state.profile.name}
-          targetHandle={state.profile.username}
-          targetAvatarUrl={state.profile.avatarUrl}
-          targetInitials={state.profile.avatarInitials}
-          onComplete={() => {
-            setSigningOutOverlay(false);
-            signOut();
-          }}
-        />
-      )}
     </div>
   );
 };

@@ -28,7 +28,6 @@ import {
   ToggleSwitch,
 } from '../components/ui/Primitives';
 import { compressAvatarFile, type LargaAccount } from '../utils/accounts';
-import { AccountSwitchOverlay } from '../components/intro/AccountSwitchOverlay';
 
 type SettingsSection = 'account' | 'general' | 'privacy' | 'notifications' | 'pass';
 
@@ -75,9 +74,9 @@ export const SettingsPage: React.FC = () => {
     updateProfile,
     toggleWalletConnection,
     resetDemoData,
-    switchAccount,
     openAuthScreen,
-    signOut,
+    startSwitchAccountTransition,
+    startSignOutTransition,
     changePassword,
     deleteCurrentAccount,
     exportAccountBackup,
@@ -90,8 +89,6 @@ export const SettingsPage: React.FC = () => {
   const [bioDraft, setBioDraft] = useState(state.profile.bio);
   const [confirmSaveBioOpen, setConfirmSaveBioOpen] = useState(false);
   const [pendingSwitchAcct, setPendingSwitchAcct] = useState<LargaAccount | null>(null);
-  const [switchingOverlayAcct, setSwitchingOverlayAcct] = useState<LargaAccount | null>(null);
-  const [signingOutOverlay, setSigningOutOverlay] = useState(false);
   const [pendingAvatarPreview, setPendingAvatarPreview] = useState<string | null>(null);
   const [confirmRemoveAvatarOpen, setConfirmRemoveAvatarOpen] = useState(false);
 
@@ -850,7 +847,7 @@ export const SettingsPage: React.FC = () => {
       <ConfirmDialog
         open={confirmSignOutOpen}
         onClose={() => setConfirmSignOutOpen(false)}
-        onConfirm={() => setSigningOutOverlay(true)}
+        onConfirm={() => startSignOutTransition()}
         actionType="archive"
         badge="SIGN OUT"
         title="Sign out of Larga?"
@@ -861,20 +858,6 @@ export const SettingsPage: React.FC = () => {
           { label: 'Email', value: currentAccount?.email || profile.username },
         ]}
       />
-
-      {signingOutOverlay && (
-        <AccountSwitchOverlay
-          mode="signout"
-          targetName={profile.name}
-          targetHandle={profile.username}
-          targetAvatarUrl={profile.avatarUrl}
-          targetInitials={profile.avatarInitials}
-          onComplete={() => {
-            setSigningOutOverlay(false);
-            signOut();
-          }}
-        />
-      )}
 
       {/* Branded Profile Photo Preview & Confirmation Card */}
       <Modal
@@ -952,7 +935,7 @@ export const SettingsPage: React.FC = () => {
         onClose={() => setPendingSwitchAcct(null)}
         onConfirm={() => {
           if (!pendingSwitchAcct) return;
-          setSwitchingOverlayAcct(pendingSwitchAcct);
+          startSwitchAccountTransition(pendingSwitchAcct);
         }}
         actionType="transaction"
         badge="SWITCH PASSPORT"
@@ -969,20 +952,6 @@ export const SettingsPage: React.FC = () => {
             : undefined
         }
       />
-
-      {switchingOverlayAcct && (
-        <AccountSwitchOverlay
-          targetName={switchingOverlayAcct.name}
-          targetHandle={switchingOverlayAcct.username}
-          targetAvatarUrl={switchingOverlayAcct.avatarUrl}
-          targetInitials={switchingOverlayAcct.avatarInitials}
-          onComplete={() => {
-            const id = switchingOverlayAcct.id;
-            setSwitchingOverlayAcct(null);
-            switchAccount(id);
-          }}
-        />
-      )}
 
       <ConfirmDialog
         open={confirmSaveBioOpen}

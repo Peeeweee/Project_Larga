@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { LargaProvider, useLarga } from './context/LargaContext';
 import { AppShell } from './components/layout/AppShell';
 import { LargaOpeningIntro } from './components/intro/LargaOpeningIntro';
+import { AccountSwitchOverlay } from './components/intro/AccountSwitchOverlay';
 import { ScanTicketPage } from './pages/ScanTicketPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExplorePage } from './pages/ExplorePage';
@@ -46,7 +47,13 @@ const ActivePageView: React.FC = () => {
 };
 
 const RootRouter: React.FC = () => {
-  const { isAuthenticated } = useLarga();
+  const {
+    isAuthenticated,
+    passportTransition,
+    switchAccount,
+    signOut,
+    clearPassportTransition,
+  } = useLarga();
   const [showIntro, setShowIntro] = useState(true);
 
   return (
@@ -58,6 +65,23 @@ const RootRouter: React.FC = () => {
         <AppShell>
           <ActivePageView />
         </AppShell>
+      )}
+      {passportTransition && (
+        <AccountSwitchOverlay
+          mode={passportTransition.mode}
+          targetName={passportTransition.targetName}
+          targetHandle={passportTransition.targetHandle}
+          targetAvatarUrl={passportTransition.targetAvatarUrl}
+          targetInitials={passportTransition.targetInitials}
+          onMidpoint={() => {
+            if (passportTransition.mode === 'signout') {
+              signOut();
+            } else if (passportTransition.targetAccountId) {
+              switchAccount(passportTransition.targetAccountId);
+            }
+          }}
+          onComplete={clearPassportTransition}
+        />
       )}
     </>
   );

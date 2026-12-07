@@ -177,6 +177,10 @@ interface LargaContextValue {
   }) => Promise<{ ok: boolean; error?: string }>;
   switchAccount: (accountId: string) => void;
   signOut: () => void;
+  passportTransition: PassportTransitionState | null;
+  startSwitchAccountTransition: (account: LargaAccount) => void;
+  startSignOutTransition: () => void;
+  clearPassportTransition: () => void;
   changePassword: (
     currentPassword: string,
     newPassword: string
@@ -189,6 +193,15 @@ interface LargaContextValue {
   clearAllNotifications: () => void;
   exportAccountBackup: () => string;
   importAccountBackup: (rawJson: string) => { ok: boolean; error?: string };
+}
+
+export interface PassportTransitionState {
+  mode: 'switch' | 'signout';
+  targetAccountId?: string;
+  targetName: string;
+  targetHandle: string;
+  targetAvatarUrl?: string;
+  targetInitials: string;
 }
 
 const LargaContext = createContext<LargaContextValue | null>(null);
@@ -221,6 +234,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [exploreInitialTab, setExploreInitialTab] = useState<'map' | 'discover'>('map');
   const [pendingOpenLogTrip, setPendingOpenLogTrip] = useState(false);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  const [passportTransition, setPassportTransition] = useState<PassportTransitionState | null>(null);
 
   const inferNotificationCategory = (
     title: string,
@@ -1594,6 +1608,31 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [pushToast]);
 
+  const startSwitchAccountTransition = useCallback((account: LargaAccount) => {
+    setPassportTransition({
+      mode: 'switch',
+      targetAccountId: account.id,
+      targetName: account.name,
+      targetHandle: account.username,
+      targetAvatarUrl: account.avatarUrl,
+      targetInitials: account.avatarInitials,
+    });
+  }, []);
+
+  const startSignOutTransition = useCallback(() => {
+    setPassportTransition({
+      mode: 'signout',
+      targetName: state.profile.name,
+      targetHandle: state.profile.username,
+      targetAvatarUrl: state.profile.avatarUrl,
+      targetInitials: state.profile.avatarInitials,
+    });
+  }, [state.profile.name, state.profile.username, state.profile.avatarUrl, state.profile.avatarInitials]);
+
+  const clearPassportTransition = useCallback(() => {
+    setPassportTransition(null);
+  }, []);
+
   const changePassword = useCallback(
     async (
       currentPassword: string,
@@ -1769,6 +1808,10 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         registerAccount,
         switchAccount,
         signOut,
+        passportTransition,
+        startSwitchAccountTransition,
+        startSignOutTransition,
+        clearPassportTransition,
         changePassword,
         deleteCurrentAccount,
         markNotificationRead,

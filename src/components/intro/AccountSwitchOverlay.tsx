@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plane, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 interface AccountSwitchOverlayProps {
@@ -7,11 +7,14 @@ interface AccountSwitchOverlayProps {
   targetHandle: string;
   targetAvatarUrl?: string;
   targetInitials: string;
+  /** Fired once at 100% while the overlay is still fully opaque, so the underlying screen swaps invisibly behind it. */
+  onMidpoint?: () => void;
+  /** Fired once after the exit fade finishes to unmount the overlay. */
   onComplete: () => void;
 }
 
 /**
- * Smooth, kinetic 1.8-second Boarding-Gate & Ink-Stamp Passport Transition
+ * Smooth, kinetic Boarding-Gate & Ink-Stamp Passport Transition
  * played when switching accounts or signing out to the Login screen.
  */
 export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
@@ -20,19 +23,28 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
   targetHandle,
   targetAvatarUrl,
   targetInitials,
+  onMidpoint,
   onComplete,
 }) => {
   const isSignOut = mode === 'signout';
   const [phase, setPhase] = useState<'enter' | 'travel' | 'stamped' | 'exit'>('enter');
   const [progress, setProgress] = useState(0);
 
+  const onMidpointRef = useRef(onMidpoint);
+  const onCompleteRef = useRef(onComplete);
+  onMidpointRef.current = onMidpoint;
+  onCompleteRef.current = onComplete;
+
   useEffect(() => {
-    const duration = 1550;
+    const duration = 1450;
     const start = performance.now();
     let rafId = 0;
+    let swapTimer = 0;
+    let doneTimer = 0;
+    let midpointFired = false;
 
     const enterTimer = window.setTimeout(() => setPhase('travel'), 40);
-    const stampTimer = window.setTimeout(() => setPhase('stamped'), 1050);
+    const stampTimer = window.setTimeout(() => setPhase('stamped'), 980);
 
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
@@ -40,8 +52,17 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
       const eased = 1 - Math.pow(1 - t, 3);
       setProgress(eased * 100);
       if (t >= 1) {
-        setPhase('exit');
-        window.setTimeout(onComplete, 340);
+        if (!midpointFired) {
+          midpointFired = true;
+          onMidpointRef.current?.();
+        }
+        // Brief beat so the new screen (Login or switched Dashboard) commits underneath before fading out
+        swapTimer = window.setTimeout(() => {
+          setPhase('exit');
+          doneTimer = window.setTimeout(() => {
+            onCompleteRef.current();
+          }, 340);
+        }, 80);
         return;
       }
       rafId = requestAnimationFrame(tick);
@@ -52,13 +73,15 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
       cancelAnimationFrame(rafId);
       clearTimeout(enterTimer);
       clearTimeout(stampTimer);
+      clearTimeout(swapTimer);
+      clearTimeout(doneTimer);
     };
-  }, [onComplete]);
+  }, []);
 
   return (
     <div
-      className={`fixed inset-0 z-[2200] bg-[var(--bg-canvas)]/96 backdrop-blur-md text-[var(--text-primary)] flex items-center justify-center p-4 sm:p-8 transition-all duration-350 ${
-        phase === 'exit' ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
+      className={`fixed inset-0 z-[2200] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-4 sm:p-8 transition-all duration-350 ${
+        phase === 'exit' ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100'
       }`}
       style={{
         backgroundImage:
