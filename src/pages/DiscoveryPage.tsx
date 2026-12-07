@@ -27,7 +27,8 @@ type CollectionTab = 'unexplored' | 'saved' | 'wishlist' | 'budget' | 'friends' 
 export const DiscoveryPage: React.FC<{
   embedded?: boolean;
   onPinOnMap?: () => void;
-}> = ({ embedded = false, onPinOnMap }) => {
+  onSelectOnMap?: (destinationId: string) => void;
+}> = ({ embedded = false, onPinOnMap, onSelectOnMap }) => {
   const {
     state,
     toggleWishlist,
@@ -107,6 +108,14 @@ export const DiscoveryPage: React.FC<{
     setShowPlannedDrawer(true);
   };
 
+  const handleShowOnMap = (destinationId: string) => {
+    if (onSelectOnMap) {
+      onSelectOnMap(destinationId);
+    } else {
+      focusDestinationOnMap(destinationId);
+    }
+  };
+
   const totalPlannedPhp = state.plannedTrips.reduce((acc, p) => acc + p.estimatedCostPhp, 0);
 
   return (
@@ -143,23 +152,33 @@ export const DiscoveryPage: React.FC<{
           </div>
         </div>
       ) : (
-        <div className="flex items-center justify-end gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => (onPinOnMap ? onPinOnMap() : setActivePage('explore'))}
-            className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <MapPin className="w-3.5 h-3.5" />
-            Pin Area on Map
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPlannedDrawer((v) => !v)}
-            className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            Planned Trips ({state.plannedTrips.length})
-          </button>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-4 border-t-[1.5px] border-[var(--border-hairline)]">
+          <div>
+            <h2 className="font-sketch text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+              <span className="ink-highlight">Discover Places</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
+              Curated stops, places you pinned from the map above, and your planned trips.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => (onPinOnMap ? onPinOnMap() : setActivePage('explore'))}
+              className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              Pin Area on Map
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPlannedDrawer((v) => !v)}
+              className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              Planned Trips ({state.plannedTrips.length})
+            </button>
+          </div>
         </div>
       )}
 
@@ -386,7 +405,7 @@ export const DiscoveryPage: React.FC<{
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => focusDestinationOnMap(featured.id)}
+                    onClick={() => handleShowOnMap(featured.id)}
                     className="px-4 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] hover:opacity-90 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Compass className="w-3.5 h-3.5" /> View Map
@@ -494,7 +513,7 @@ export const DiscoveryPage: React.FC<{
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => focusDestinationOnMap(dest.id)}
+                        onClick={() => handleShowOnMap(dest.id)}
                         className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <MapPin className="w-3 h-3" /> Map

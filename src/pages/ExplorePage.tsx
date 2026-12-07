@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Bookmark,
@@ -57,14 +57,21 @@ export const ExplorePage: React.FC = () => {
     openLogTripModal,
   } = useLarga();
 
-  const [viewTab, setViewTab] = useState<'map' | 'discover'>(exploreInitialTab);
+  const mapSectionRef = useRef<HTMLDivElement | null>(null);
+  const discoverSectionRef = useRef<HTMLDivElement | null>(null);
+
   const [selectedId, setSelectedId] = useState<string | null>(
     focusedDestinationId || null
   );
 
   useEffect(() => {
-    setViewTab(exploreInitialTab);
-  }, [exploreInitialTab]);
+    if (exploreInitialTab === 'discover') {
+      window.setTimeout(() => {
+        discoverSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+      setExploreInitialTab('map');
+    }
+  }, [exploreInitialTab, setExploreInitialTab]);
   const [zoomPreset, setZoomPreset] = useState<MapZoomPreset>('global');
   const [activeZoomDisplay, setActiveZoomDisplay] = useState<MapZoomPreset>('global');
   const [layerStyle, setLayerStyle] = useState<MapLayerStyle>('ink');
@@ -194,10 +201,10 @@ export const ExplorePage: React.FC = () => {
 
   useEffect(() => {
     if (focusedDestinationId) {
-      setViewTab('map');
       setSelectedId(focusedDestinationId);
       setCustomPin(null);
       clearFocusedDestination();
+      mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [focusedDestinationId, clearFocusedDestination]);
 
@@ -375,77 +382,51 @@ export const ExplorePage: React.FC = () => {
     setAssignModalOpen(false);
     setCustomPin(null);
     setSelectedId(id);
+    window.setTimeout(() => {
+      discoverSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 180);
   };
 
   return (
-    <div className="space-y-4">
-      {/* Unified Explore + Discover Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-sketch text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-            <span className="ink-highlight">
-              {viewTab === 'map' ? 'Explore the World' : 'Discover Places'}
+    <div className="space-y-8">
+      {/* Unified Explore + Discover Page (No separate toggle tabs) */}
+      <div ref={mapSectionRef} className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h1 className="font-sketch text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+              <span className="ink-highlight">Explore the World</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
+              Search any street, city, or country on Earth — pin spots directly into Discover below.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-mono-code text-xs font-bold px-3 py-1.5 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)]">
+              {metrics.totalDestinationsVisited}/{metrics.totalDestinationsCount} visited ·{' '}
+              {metrics.explorationPercent}%
             </span>
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
-            {viewTab === 'map'
-              ? 'Search any street, city, or country on Earth — zoom to street level or pin spots to Discover.'
-              : 'Curated destinations, spots you pinned on the map, and your planned trips.'}
-          </p>
+            <PillToggle
+              size="sm"
+              value={activeZoomDisplay}
+              onChange={(val) => {
+                setExpandedGmap(null);
+                setCustomPin(null);
+                setZoomPreset(val);
+                setActiveZoomDisplay(val);
+              }}
+              options={[
+                { value: 'street', label: 'Street' },
+                { value: 'local', label: 'City' },
+                { value: 'national', label: 'PH' },
+                { value: 'global', label: 'World' },
+              ]}
+            />
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <PillToggle
-            size="sm"
-            value={viewTab}
-            onChange={(val) => {
-              setViewTab(val);
-              setExploreInitialTab(val);
-            }}
-            options={[
-              { value: 'map', label: 'World Map' },
-              { value: 'discover', label: 'Discover' },
-            ]}
-          />
-          {viewTab === 'map' && (
-            <>
-              <span className="font-mono-code text-xs font-bold px-3 py-1.5 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)]">
-                {metrics.totalDestinationsVisited}/{metrics.totalDestinationsCount} visited ·{' '}
-                {metrics.explorationPercent}%
-              </span>
-              <PillToggle
-                size="sm"
-                value={activeZoomDisplay}
-                onChange={(val) => {
-                  setExpandedGmap(null);
-                  setCustomPin(null);
-                  setZoomPreset(val);
-                  setActiveZoomDisplay(val);
-                }}
-                options={[
-                  { value: 'street', label: 'Street' },
-                  { value: 'local', label: 'City' },
-                  { value: 'national', label: 'PH' },
-                  { value: 'global', label: 'World' },
-                ]}
-              />
-            </>
-          )}
-        </div>
-      </div>
-
-      {viewTab === 'discover' ? (
-        <DiscoveryPage
-          embedded
-          onPinOnMap={() => {
-            setViewTab('map');
-            setExploreInitialTab('map');
-            setPinDropMode(true);
-          }}
-        />
-      ) : (
-        /* Full-Bleed Immersive Map Container (Apple Maps / Google Maps style) */
-        <div className="relative larga-surface rounded-3xl overflow-hidden h-[calc(100vh-12.5rem)] min-h-[560px]">
+        {/* Full-Bleed Immersive Map Container (isolated stacking context so Modals always sit cleanly on top) */}
+        <div className="relative isolate larga-surface rounded-3xl overflow-hidden h-[calc(100vh-13rem)] min-h-[540px]">
         <TravelMap
           destinations={filteredDestinations}
           journeys={state.journeys}
@@ -922,8 +903,27 @@ export const ExplorePage: React.FC = () => {
             />
           </div>
         )}
+        </div>
       </div>
-      )}
+
+      {/* Seamless Discover Places Section Directly Below on the Same Page */}
+      <div ref={discoverSectionRef}>
+        <DiscoveryPage
+          embedded
+          onPinOnMap={() => {
+            setExpandedGmap(null);
+            setPinDropMode(true);
+            mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          onSelectOnMap={(destId) => {
+            setExpandedGmap(null);
+            setCustomPin(null);
+            setSelectedId(destId);
+            mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+      </div>
+
       {/* Save & Assign Pinned Area / Place to Discover Modal */}
       <Modal
         open={assignModalOpen}
