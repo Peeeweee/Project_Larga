@@ -1,0 +1,194 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+/*
+ * Larga Black & White Ink-Sketch Design System
+ * Retains the exact tactile paper-and-ink UI style of Know-Ta! & MiCrolor!
+ * in pure monochrome Black & White (with crisp Light and Dark modes).
+ */
+:root {
+  --bg-canvas: #fafaf8;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f3f3ef;
+  --bg-hover: #ebebea;
+  --border-hairline: #d6d6d2;
+  --border-strong: #141414;
+  --text-primary: #141414;
+  --text-secondary: #4a4a48;
+  --text-muted: #767672;
+  --pill-active-bg: #141414;
+  --pill-active-fg: #ffffff;
+  --ink-shadow: 2px 3px 0px #141414;
+  --ink-shadow-sm: 1.5px 2px 0px #141414;
+  --highlight-band: #e6e6e2;
+}
+
+html.dark {
+  --bg-canvas: #121212;
+  --bg-surface: #1a1a1a;
+  --bg-elevated: #232323;
+  --bg-hover: #2c2c2c;
+  --border-hairline: #363636;
+  --border-strong: #f5f5f3;
+  --text-primary: #f5f5f3;
+  --text-secondary: #b5b5b0;
+  --text-muted: #82827c;
+  --pill-active-bg: #f5f5f3;
+  --pill-active-fg: #121212;
+  --ink-shadow: 2px 3px 0px #f5f5f3;
+  --ink-shadow-sm: 1.5px 2px 0px #f5f5f3;
+  --highlight-band: #2f2f2f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-sketch {
+  font-family: 'Patrick Hand', 'Nunito', cursive, sans-serif;
+  letter-spacing: 0.01em;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Monochrome marker underline (Know-Ta! / MiCrolor! signature in B&W) */
+.ink-highlight {
+  background: linear-gradient(
+    180deg,
+    transparent 58%,
+    var(--highlight-band) 58%,
+    var(--highlight-band) 94%,
+    transparent 94%
+  );
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+/* Tactile ink-bordered card */
+.larga-surface {
+  background-color: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--ink-shadow-sm);
+}
+
+.larga-elevated {
+  background-color: var(--bg-elevated);
+  border: 1.5px solid var(--border-hairline);
+}
+
+.larga-dropzone {
+  background-color: var(--bg-surface);
+  border: 2px dashed var(--border-strong);
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+.larga-dropzone:hover {
+  background-color: var(--bg-elevated);
+}
+
+.larga-divider {
+  border-color: var(--border-hairline);
+}
+
+.larga-input {
+  background-color: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  color: var(--text-primary);
+  transition: box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.larga-input:focus {
+  outline: none;
+  box-shadow: var(--ink-shadow-sm);
+}
+
+/* Tactile ink-press primary & secondary buttons */
+.larga-btn-primary {
+  background-color: var(--pill-active-bg);
+  color: var(--pill-active-fg);
+  border: 2px solid var(--border-strong);
+  box-shadow: var(--ink-shadow-sm);
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.larga-btn-primary:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--ink-shadow);
+}
+
+.larga-btn-primary:active {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+.larga-btn-secondary {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--ink-shadow-sm);
+  transition: transform 100ms ease, background-color 120ms ease;
+}
+
+.larga-btn-secondary:hover {
+  background-color: var(--bg-elevated);
+  transform: translate(-0.5px, -0.5px);
+}
+
+.larga-btn-secondary:active {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+
+/* Leaflet overrides */
+.leaflet-container {
+  background: var(--bg-elevated) !important;
+  font-family: 'Nunito', sans-serif !important;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1.5px solid var(--border-strong) !important;
+  box-shadow: var(--ink-shadow-sm) !important;
+  border-radius: 12px !important;
+}
+
+.leaflet-control-zoom a {
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-strong) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: var(--bg-hover) !important;
+}
+
+/* Clean scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 9999px;
+}
