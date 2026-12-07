@@ -266,6 +266,27 @@ export interface ToastNotification {
   variant: 'success' | 'info' | 'warning' | 'error';
 }
 
+export type LargaBlockEventType =
+  | 'GENESIS'
+  | 'TICKET_ISSUED'
+  | 'TICKET_SCANNED'
+  | 'TICKET_BOARDED'
+  | 'TICKET_REFUNDED'
+  | 'VISIT_CONFIRMED'
+  | 'BADGE_STAMPED';
+
+export interface LargaBlock {
+  index: number;
+  timestamp: string;
+  eventType: LargaBlockEventType;
+  summary: string;
+  payload: string;
+  ownerAddress: string;
+  previousHash: string;
+  blockHash: string;
+  signature?: string;
+}
+
 export interface LargaState {
   profile: UserProfile;
   settings: AppSettings;
@@ -278,4 +299,5 @@ export interface LargaState {
   challenges: Challenge[];
   plannedTrips: PlannedTrip[];
   unlockedAchievementDates: Record<string, string>;
+  ledgerBlocks?: LargaBlock[];
 }
