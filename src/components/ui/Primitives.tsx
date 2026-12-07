@@ -12,6 +12,11 @@ import {
   Check,
   Search,
   AlertTriangle,
+  Trash2,
+  RotateCcw,
+  Pencil,
+  Archive,
+  ShieldCheck,
 } from 'lucide-react';
 import type { TransportMode } from '../../types/larga';
 import { TRANSPORT_MODE_META } from '../../utils/format';
@@ -374,6 +379,39 @@ export const Modal: React.FC<{
   );
 };
 
+export type ConfirmActionType = 'delete' | 'refund' | 'edit' | 'archive' | 'transaction';
+
+const CONFIRM_ACTION_META: Record<
+  ConfirmActionType,
+  { badge: string; icon: React.ReactNode; defaultConfirmLabel: string }
+> = {
+  delete: {
+    badge: 'PERMANENT DELETE',
+    icon: <Trash2 className="w-5 h-5" />,
+    defaultConfirmLabel: 'Yes, Delete',
+  },
+  refund: {
+    badge: 'REFUND · ON-CHAIN',
+    icon: <RotateCcw className="w-5 h-5" />,
+    defaultConfirmLabel: 'Confirm Refund',
+  },
+  edit: {
+    badge: 'CONFIRM CHANGES',
+    icon: <Pencil className="w-5 h-5" />,
+    defaultConfirmLabel: 'Save Changes',
+  },
+  archive: {
+    badge: 'ARCHIVE / PAUSE',
+    icon: <Archive className="w-5 h-5" />,
+    defaultConfirmLabel: 'Yes, Continue',
+  },
+  transaction: {
+    badge: 'VERIFIED TRANSACTION',
+    icon: <ShieldCheck className="w-5 h-5" />,
+    defaultConfirmLabel: 'Confirm & Stamp',
+  },
+};
+
 export const ConfirmDialog: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -382,30 +420,47 @@ export const ConfirmDialog: React.FC<{
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  actionType?: ConfirmActionType;
+  badge?: string;
+  details?: { label: string; value: string }[];
 }> = ({
   open,
   onClose,
   onConfirm,
   title,
   description,
-  confirmLabel = 'Yes, Delete',
+  confirmLabel,
   cancelLabel = 'Cancel',
+  actionType = 'delete',
+  badge,
+  details,
 }) => {
   if (!open) return null;
+  const meta = CONFIRM_ACTION_META[actionType] || {
+    badge: 'CONFIRM ACTION',
+    icon: <AlertTriangle className="w-5 h-5" />,
+    defaultConfirmLabel: 'Confirm',
+  };
+  const resolvedBadge = badge || meta.badge;
+  const resolvedConfirmLabel = confirmLabel || meta.defaultConfirmLabel;
+
   return (
     <div
       className="fixed inset-0 z-[1250] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="larga-surface rounded-3xl w-full max-w-sm p-6 space-y-5"
+        className="larga-surface rounded-3xl w-full max-w-md p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5" />
+            {meta.icon}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
+            <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-mono-code font-bold uppercase tracking-wider bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] mb-1.5">
+              {resolvedBadge}
+            </span>
             <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)] leading-tight">
               <span className="ink-highlight">{title}</span>
             </h2>
@@ -414,6 +469,19 @@ export const ConfirmDialog: React.FC<{
             </p>
           </div>
         </div>
+
+        {details && details.length > 0 && (
+          <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-4 py-3 space-y-1.5 text-xs">
+            {details.map((row) => (
+              <div key={row.label} className="flex items-center justify-between gap-3">
+                <span className="text-[var(--text-muted)] shrink-0">{row.label}</span>
+                <span className="font-semibold text-[var(--text-primary)] text-right truncate">
+                  {row.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-hairline)]">
           <button
@@ -431,7 +499,7 @@ export const ConfirmDialog: React.FC<{
             }}
             className="larga-btn-primary px-5 py-2 rounded-full text-xs font-bold cursor-pointer"
           >
-            {confirmLabel}
+            {resolvedConfirmLabel}
           </button>
         </div>
       </div>
