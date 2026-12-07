@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
   ShieldCheck,
-  ScanLine,
-  Map as MapIcon,
   Sun,
   Moon,
   Eye,
@@ -14,6 +12,13 @@ import {
   Sparkles,
   AlertTriangle,
   Play,
+  Bus,
+  TramFront,
+  TrainFront,
+  Ship,
+  Plane,
+  Compass,
+  MapPin,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode } from '../types/larga';
@@ -91,11 +96,18 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
+    <div
+      className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col"
+      style={{
+        backgroundImage:
+          'radial-gradient(color-mix(in srgb, var(--text-primary) 9%, transparent) 1px, transparent 1px)',
+        backgroundSize: '20px 20px',
+      }}
+    >
       {/* Minimal Branded Top Bar */}
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur">
         <div data-larga-logo-target="true" className="inline-flex">
-          <LargaLogo size="md" animated />
+          <LargaLogo size="md" />
         </div>
 
         <div className="flex items-center gap-2">
@@ -103,7 +115,7 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
             <button
               type="button"
               onClick={onReplayIntro}
-              className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="larga-btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Play className="w-3 h-3" />
               Replay Intro
@@ -121,95 +133,170 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
         </div>
       </header>
 
-      {/* Main 2-Column Editorial Auth Studio */}
+      {/* Main Passport-Cover Auth Spread */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* Left (5 cols): Inverted Black Brand Card + Saved Device Accounts */}
-          <div className="lg:col-span-5 flex flex-col gap-5">
-            <div className="rounded-3xl p-6 sm:p-7 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] shadow-[4px_5px_0px_var(--border-hairline)] space-y-6 flex-1 flex flex-col justify-between">
-              <div className="space-y-4">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono-code font-bold uppercase tracking-wider border border-current/25">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  SHA-256 &amp; Polygon Passport
-                </span>
-                <h1 className="font-sketch text-4xl sm:text-5xl font-bold leading-tight">
-                  Every ride, stamped &amp; verified.
-                </h1>
-                <p className="text-xs sm:text-sm opacity-80 leading-relaxed">
-                  Scan bus, ferry, train, and flight tickets, map every city you explore, track
-                  your transit budget, and lock your travel history into a tamper-proof chain.
-                </p>
+        <div className="w-full max-w-5xl larga-surface rounded-3xl relative overflow-hidden p-5 sm:p-8">
+          {/* Double Hairline Passport Border + Corner Registration Crop Marks */}
+          <div className="pointer-events-none absolute inset-3 rounded-2xl border border-[var(--border-hairline)]" />
+          <div className="pointer-events-none absolute top-5 left-5 w-4 h-4 border-t-2 border-l-2 border-[var(--border-strong)] opacity-55" />
+          <div className="pointer-events-none absolute top-5 right-5 w-4 h-4 border-t-2 border-r-2 border-[var(--border-strong)] opacity-55" />
+          <div className="pointer-events-none absolute bottom-5 left-5 w-4 h-4 border-b-2 border-l-2 border-[var(--border-strong)] opacity-55" />
+          <div className="pointer-events-none absolute bottom-5 right-5 w-4 h-4 border-b-2 border-r-2 border-[var(--border-strong)] opacity-55" />
+
+          {/* Subtle Radial Sunburst Ink Lines */}
+          <svg
+            viewBox="0 0 600 400"
+            className="pointer-events-none absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-[0.04]"
+            fill="none"
+          >
+            <g stroke="currentColor" strokeWidth="1" strokeDasharray="4 6">
+              <line x1="180" y1="160" x2="0" y2="0" />
+              <line x1="180" y1="160" x2="600" y2="0" />
+              <line x1="180" y1="160" x2="0" y2="160" />
+              <line x1="180" y1="160" x2="600" y2="160" />
+              <line x1="180" y1="160" x2="0" y2="400" />
+              <line x1="180" y1="160" x2="600" y2="400" />
+            </g>
+          </svg>
+
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-0 items-stretch">
+            {/* LEFT (5 cols): Ornate Larga! Passport Cover Emblem + Saved Device Accounts */}
+            <div className="lg:col-span-5 lg:pr-7 lg:border-r-2 lg:border-dashed lg:border-[var(--border-hairline)] flex flex-col justify-between gap-6">
+              {/* Top Mini Corner Stamps */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="w-16 h-16 rounded-full border-[1.5px] border-dashed border-[var(--border-strong)]/55 flex flex-col items-center justify-center text-[8px] font-mono-code font-bold uppercase tracking-wider text-[var(--text-secondary)] -rotate-12 bg-[var(--bg-surface)]">
+                  <span>DAVAO</span>
+                  <span className="text-[7px] opacity-75">★ PH ★</span>
+                  <span>ARRIVED</span>
+                </div>
+
+                <div className="px-2.5 py-1.5 rounded-xl border-[1.5px] border-[var(--border-strong)]/60 text-[8px] font-mono-code font-bold uppercase tracking-widest text-[var(--text-primary)] bg-[var(--bg-elevated)] rotate-3 text-center">
+                  <div className="inline-flex items-center gap-1">
+                    <ShieldCheck className="w-3 h-3" /> SHA-256
+                  </div>
+                  <div className="text-[7px] text-[var(--text-secondary)]">POLYGON READY</div>
+                </div>
               </div>
 
-              <div className="space-y-2.5 pt-4 border-t border-current/15 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <ScanLine className="w-4 h-4 shrink-0" />
-                  <span>Smart Ticket Scanner with instant fare extraction</span>
+              {/* Center Astrolabe Compass L! Crest + Larga! Title */}
+              <div className="flex flex-col items-center text-center space-y-3.5 py-1">
+                <div className="relative w-28 h-28 flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 160 160"
+                    className="animate-[spin_22s_linear_infinite] absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-45"
+                    fill="none"
+                  >
+                    <circle
+                      cx="80"
+                      cy="80"
+                      r="74"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeDasharray="4 6"
+                    />
+                    <circle cx="80" cy="6" r="3.5" fill="currentColor" />
+                    <circle cx="154" cy="80" r="2.5" fill="currentColor" />
+                    <circle cx="80" cy="154" r="3.5" fill="currentColor" />
+                    <circle cx="6" cy="80" r="2.5" fill="currentColor" />
+                  </svg>
+                  <div className="w-20 h-20 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[3px] border-[var(--border-strong)] shadow-[3px_5px_0px_var(--border-hairline)] flex items-center justify-center font-sketch font-bold text-4xl leading-none">
+                    L!
+                  </div>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <MapIcon className="w-4 h-4 shrink-0" />
-                  <span>World-to-street Explore map &amp; Discover wishlist</span>
+
+                <div className="space-y-1">
+                  <h1 className="font-sketch text-5xl font-bold tracking-tight leading-none">
+                    <span className="ink-highlight">Larga!</span>
+                  </h1>
+                  <p className="text-xs text-[var(--text-secondary)] max-w-xs mx-auto leading-relaxed">
+                    Every commute. Every island. Every ticket — stamped &amp; verified.
+                  </p>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span>Private per-account storage &amp; optional Polygon Wallet</span>
+
+                {/* 5-Mode Transit Pill Ribbon */}
+                <div className="flex items-center justify-center gap-1.5 flex-wrap pt-0.5">
+                  {[
+                    { icon: <Bus className="w-3 h-3" />, label: 'Bus' },
+                    { icon: <TramFront className="w-3 h-3" />, label: 'Jeepney' },
+                    { icon: <TrainFront className="w-3 h-3" />, label: 'Rail' },
+                    { icon: <Ship className="w-3 h-3" />, label: 'Ferry' },
+                    { icon: <Plane className="w-3 h-3" />, label: 'Flight' },
+                  ].map((m) => (
+                    <span
+                      key={m.label}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)]"
+                    >
+                      {m.icon}
+                      {m.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Saved Accounts on This Device */}
+              <div className="space-y-2.5">
+                {accounts.length > 0 && (
+                  <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/65 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[var(--text-primary)]">
+                        Saved Passports on This Device
+                      </span>
+                      <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                        {accounts.length} profile{accounts.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                      {accounts.map((acct) => (
+                        <button
+                          key={acct.id}
+                          type="button"
+                          onClick={() => switchAccount(acct.id)}
+                          className="w-full p-2 rounded-xl border border-[var(--border-hairline)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-8 h-8 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)] flex items-center justify-center text-[11px] font-bold shrink-0">
+                              {acct.avatarInitials}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[var(--text-primary)] truncate flex items-center gap-1.5">
+                                {acct.name}
+                                {acct.isDemo && (
+                                  <span className="px-1.5 py-0.5 rounded-full text-[8px] font-mono-code bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                                    DEMO
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-[var(--text-muted)] truncate">
+                                {acct.username} · {acct.homeCity}
+                              </div>
+                            </div>
+                          </div>
+                          <ArrowRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Bottom Passport Folio Coordinates */}
+                <div className="pt-2 border-t border-[var(--border-hairline)] flex items-center justify-between text-[9px] font-mono-code text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="w-2.5 h-2.5" /> DVO · CEB · MNL
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Compass className="w-2.5 h-2.5" /> PASSPORT 2026
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Saved Accounts on This Device */}
-            {accounts.length > 0 && (
-              <div className="larga-surface rounded-3xl p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[var(--text-primary)]">
-                    Saved Accounts on This Device
-                  </span>
-                  <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
-                    {accounts.length} profile{accounts.length > 1 ? 's' : ''}
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {accounts.map((acct) => (
-                    <button
-                      key={acct.id}
-                      type="button"
-                      onClick={() => switchAccount(acct.id)}
-                      className="w-full p-2.5 rounded-2xl border border-[var(--border-hairline)] hover:border-[var(--border-strong)] bg-[var(--bg-elevated)] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)] flex items-center justify-center text-xs font-bold shrink-0">
-                          {acct.avatarInitials}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[var(--text-primary)] truncate flex items-center gap-1.5">
-                            {acct.name}
-                            {acct.isDemo && (
-                              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono-code bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
-                                DEMO
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-[var(--text-muted)] truncate">
-                            {acct.username} · {acct.homeCity}
-                          </div>
-                        </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right (7 cols): Branded Login / Create Account Form */}
-          <div className="lg:col-span-7 larga-surface rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-6">
-            <div className="space-y-5">
+            {/* RIGHT (7 cols): Crisp Log In / Create Account Form */}
+            <div className="lg:col-span-7 lg:pl-8 flex flex-col justify-center space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-hairline)]">
                 <div>
                   <h2 className="font-sketch text-3xl font-bold text-[var(--text-primary)] leading-tight">
                     <span className="ink-highlight">
-                      {mode === 'login' ? 'Welcome back' : 'Create Travel Account'}
+                      {mode === 'login' ? 'Welcome back' : 'Issue Travel Passport'}
                     </span>
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-1">
@@ -288,7 +375,7 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
                     {submitting ? 'Signing in...' : 'Log In to Larga'}
                   </button>
 
-                  <div className="relative py-2">
+                  <div className="relative py-1.5">
                     <div className="absolute inset-0 flex items-center">
                       <div className="w-full border-t border-[var(--border-hairline)]" />
                     </div>
