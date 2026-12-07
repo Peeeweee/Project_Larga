@@ -195,7 +195,80 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. High-Contrast Hero Pair (No Map): Boarding Pass (7 cols) + Inverted Spotlight (5 cols) */}
+      {/* 2. Unified "Explorer Pulse" Strip */}
+      <div className="larga-surface rounded-3xl p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
+        <button
+          type="button"
+          onClick={() => setActivePage('analytics')}
+          className="text-left pt-1 lg:pt-0 lg:pr-4 cursor-pointer group"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Distance Logged
+          </div>
+          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1 group-hover:underline">
+            {formatDistance(metrics.totalDistanceKm)}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+            {metrics.totalJourneys} trips · avg {formatDistance(metrics.averageDistanceKm)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePage('analytics')}
+          className="text-left pt-3 lg:pt-0 lg:px-4 cursor-pointer group"
+        >
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            <span>This Month</span>
+            <span className="font-mono-code">{budgetPct}%</span>
+          </div>
+          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1 group-hover:underline">
+            {formatMoney(metrics.thisMonthExpensesPhp, currency)}
+          </div>
+          <div className="mt-1.5 h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[var(--text-primary)]"
+              style={{ width: `${budgetPct}%` }}
+            />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePage('journeys')}
+          className="text-left pt-3 lg:pt-0 lg:px-4 cursor-pointer group"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Favorite Ride
+          </div>
+          <div className="text-2xl font-bold text-[var(--text-primary)] mt-1 inline-flex items-center gap-2 group-hover:underline">
+            <ModeIcon mode={metrics.mostUsedMode} className="w-5 h-5" />
+            {TRANSPORT_MODE_META[metrics.mostUsedMode].label}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+            {metrics.modesUsedCount} transport modes tried
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePage('challenges')}
+          className="text-left pt-3 lg:pt-0 lg:pl-4 cursor-pointer group"
+        >
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Explorer Rank
+          </div>
+          <div className="text-2xl font-bold text-[var(--text-primary)] mt-1 inline-flex items-center gap-1.5 group-hover:underline">
+            <Award className="w-5 h-5" />
+            Level {metrics.explorerLevel}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
+            {metrics.explorerTitle} · {metrics.totalXp} XP
+          </div>
+        </button>
+      </div>
+
+      {/* 3. High-Contrast Hero Pair (No Map): Boarding Pass (7 cols) + Inverted Spotlight (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Tactile Boarding Pass Card */}
         <div className="lg:col-span-7 larga-surface rounded-3xl p-6 flex flex-col justify-between gap-5">
@@ -397,79 +470,6 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
         )}
-      </div>
-
-      {/* 3. Unified "Explorer Pulse" Strip */}
-      <div className="larga-surface rounded-3xl p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
-        <button
-          type="button"
-          onClick={() => setActivePage('analytics')}
-          className="text-left pt-1 lg:pt-0 lg:pr-4 cursor-pointer group"
-        >
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Distance Logged
-          </div>
-          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1 group-hover:underline">
-            {formatDistance(metrics.totalDistanceKm)}
-          </div>
-          <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-            {metrics.totalJourneys} trips · avg {formatDistance(metrics.averageDistanceKm)}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActivePage('analytics')}
-          className="text-left pt-3 lg:pt-0 lg:px-4 cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <span>This Month</span>
-            <span className="font-mono-code">{budgetPct}%</span>
-          </div>
-          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1 group-hover:underline">
-            {formatMoney(metrics.thisMonthExpensesPhp, currency)}
-          </div>
-          <div className="mt-1.5 h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[var(--text-primary)]"
-              style={{ width: `${budgetPct}%` }}
-            />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActivePage('journeys')}
-          className="text-left pt-3 lg:pt-0 lg:px-4 cursor-pointer group"
-        >
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Favorite Ride
-          </div>
-          <div className="text-2xl font-bold text-[var(--text-primary)] mt-1 inline-flex items-center gap-2 group-hover:underline">
-            <ModeIcon mode={metrics.mostUsedMode} className="w-5 h-5" />
-            {TRANSPORT_MODE_META[metrics.mostUsedMode].label}
-          </div>
-          <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-            {metrics.modesUsedCount} transport modes tried
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActivePage('challenges')}
-          className="text-left pt-3 lg:pt-0 lg:pl-4 cursor-pointer group"
-        >
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Explorer Rank
-          </div>
-          <div className="text-2xl font-bold text-[var(--text-primary)] mt-1 inline-flex items-center gap-1.5 group-hover:underline">
-            <Award className="w-5 h-5" />
-            Level {metrics.explorerLevel}
-          </div>
-          <div className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
-            {metrics.explorerTitle} · {metrics.totalXp} XP
-          </div>
-        </button>
       </div>
 
       {/* 4. Bottom Story Row: Passport Stamps (5 cols) + Recent Rides Timeline (7 cols) */}
