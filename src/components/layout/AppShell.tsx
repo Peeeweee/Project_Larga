@@ -15,10 +15,11 @@ import {
   CheckCircle2,
   Info,
   AlertTriangle,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import type { PageId } from '../../types/larga';
 import { useLarga } from '../../context/LargaContext';
-import { PillToggle } from '../ui/Primitives';
 
 const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'scan', label: 'Scan Ticket', icon: <ScanLine className="w-4 h-4" /> },
@@ -247,15 +248,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               })}
             </div>
 
-            <PillToggle
-              size="sm"
-              value={state.settings.theme}
-              onChange={(val) => setTheme(val)}
-              options={[
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
-              ]}
-            />
+            <button
+              type="button"
+              onClick={() => setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
+              title={`Switch to ${state.settings.theme === 'dark' ? 'Light' : 'Dark'} mode`}
+              aria-label={`Switch to ${state.settings.theme === 'dark' ? 'Light' : 'Dark'} mode`}
+              className="w-9 h-9 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              {state.settings.theme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
           </div>
         </header>
 

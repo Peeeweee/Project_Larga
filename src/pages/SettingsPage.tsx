@@ -1,14 +1,51 @@
 import React, { useState } from 'react';
-import { RotateCcw, ShieldCheck } from 'lucide-react';
+import {
+  RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Lock,
+  Bell,
+  Wallet,
+  Sun,
+  Moon,
+} from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode, LanguageCode } from '../types/larga';
-import { ConfirmDialog, PillToggle, ToggleSwitch } from '../components/ui/Primitives';
+import {
+  ConfirmDialog,
+  LargaSelect,
+  ToggleSwitch,
+} from '../components/ui/Primitives';
 
-/**
- * Settings Page directly inspired by the attached minimalist reference:
- * bold "Settings" heading, crisp 1px horizontal divider rows, and the
- * prominent high-contrast [ Light | Dark ] pill switcher for Appearance.
- */
+type SettingsSection = 'general' | 'privacy' | 'notifications' | 'pass';
+
+const SECTIONS: { id: SettingsSection; label: string; desc: string; icon: React.ReactNode }[] = [
+  {
+    id: 'general',
+    label: 'General & Theme',
+    desc: 'Appearance, currency, language & budget',
+    icon: <SlidersHorizontal className="w-4 h-4" />,
+  },
+  {
+    id: 'privacy',
+    label: 'Privacy & Sharing',
+    desc: 'Location & friend visibility controls',
+    icon: <Lock className="w-4 h-4" />,
+  },
+  {
+    id: 'notifications',
+    label: 'Notifications',
+    desc: 'Ticket, badge, friend & budget alerts',
+    icon: <Bell className="w-4 h-4" />,
+  },
+  {
+    id: 'pass',
+    label: 'Travel Pass & Data',
+    desc: 'Pass ID, tamper-proof stamps & reset',
+    icon: <Wallet className="w-4 h-4" />,
+  },
+];
+
 export const SettingsPage: React.FC = () => {
   const {
     state,
@@ -20,298 +57,336 @@ export const SettingsPage: React.FC = () => {
   } = useLarga();
 
   const { settings, profile } = state;
+  const [activeSection, setActiveSection] = useState<SettingsSection>('general');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   return (
-    <div className="max-w-3xl mx-auto">
-      <div className="larga-surface rounded-2xl overflow-hidden">
-        {/* Header section echoing the attached reference */}
-        <div className="px-6 sm:px-8 pt-7 pb-5 border-b border-[var(--border-hairline)]">
-          <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)]">
-            <span className="ink-highlight">Settings</span>
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Personalize your theme, AI ticket scanner, privacy, currency, and Travel Pass ID.
-          </p>
+    <div className="space-y-6">
+      {/* Clean Header */}
+      <div>
+        <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+          <span className="ink-highlight">Settings</span>
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)] mt-1">
+          Personalize your theme, currency, privacy, notifications, and Travel Pass ID.
+        </p>
+      </div>
+
+      {/* 2-Column Settings Studio (Left Section Rail + Right Focused Card) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Navigation Rail (4 cols) */}
+        <div className="lg:col-span-4 space-y-2">
+          {SECTIONS.map((sec) => {
+            const active = activeSection === sec.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setActiveSection(sec.id)}
+                className={`w-full text-left rounded-2xl p-3.5 border-[1.5px] transition-all cursor-pointer flex items-center gap-3 ${
+                  active
+                    ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)] shadow-[2px_3px_0px_var(--border-hairline)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    active
+                      ? 'bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)]'
+                      : 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  }`}
+                >
+                  {sec.icon}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate">{sec.label}</div>
+                  <div
+                    className={`text-[11px] truncate ${
+                      active ? 'opacity-75' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {sec.desc}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Divided Settings Rows */}
-        <div className="divide-y divide-[var(--border-hairline)]">
-          {/* Row 1: Appearance (matching attached reference) */}
-          <div className="px-6 sm:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="text-base font-semibold text-[var(--text-primary)]">
-                Appearance
-              </div>
-              <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-                Switch Larga between crisp Light and charcoal Dark interface themes.
-              </div>
-            </div>
-            <PillToggle
-              size="md"
-              value={settings.theme}
-              onChange={(val) => {
-                setTheme(val);
-                pushToast({
-                  title: `Switched to ${val === 'dark' ? 'Dark' : 'Light'} mode`,
-                  variant: 'info',
-                });
-              }}
-              options={[
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
-              ]}
-            />
-          </div>
-
-          {/* Row 2: Regional & Budget Preferences */}
-          <div className="px-6 sm:px-8 py-6 space-y-4">
-            <div>
-              <div className="text-base font-semibold text-[var(--text-primary)]">
-                Currency, Language &amp; Budget
-              </div>
-              <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-                Default currency is Philippine Peso (PHP / ₱) with live conversion preview.
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
-                  Display Currency
-                </label>
-                <select
-                  value={settings.currency}
-                  onChange={(e) =>
-                    updateSettings({ currency: e.target.value as CurrencyCode })
-                  }
-                  className="larga-input w-full px-3 py-2 rounded-lg"
+        {/* Right Active Settings Card (8 cols) */}
+        <div className="lg:col-span-8 larga-surface rounded-3xl overflow-hidden">
+          {activeSection === 'general' && (
+            <div className="divide-y divide-[var(--border-hairline)]">
+              {/* Compact Appearance Row */}
+              <div className="p-6 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">Appearance</div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Switch between Light paper and Dark ink mode.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = settings.theme === 'dark' ? 'light' : 'dark';
+                    setTheme(next);
+                    pushToast({
+                      title: `Switched to ${next === 'dark' ? 'Dark' : 'Light'} mode`,
+                      variant: 'info',
+                    });
+                  }}
+                  className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 cursor-pointer shrink-0"
                 >
-                  <option value="PHP">PHP (₱) — Philippine Peso</option>
-                  <option value="USD">USD ($) — US Dollar</option>
-                  <option value="EUR">EUR (€) — Euro</option>
-                  <option value="JPY">JPY (¥) — Japanese Yen</option>
-                </select>
+                  {settings.theme === 'dark' ? (
+                    <>
+                      <Moon className="w-3.5 h-3.5" /> Dark
+                    </>
+                  ) : (
+                    <>
+                      <Sun className="w-3.5 h-3.5" /> Light
+                    </>
+                  )}
+                </button>
               </div>
+
+              {/* Currency, Language & Monthly Budget */}
+              <div className="p-6 space-y-4">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">
+                    Currency, Language &amp; Monthly Budget
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Default is Philippine Peso (₱) with instant conversion across all pages.
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                      Currency
+                    </label>
+                    <LargaSelect
+                      value={settings.currency}
+                      onChange={(v) => updateSettings({ currency: v as CurrencyCode })}
+                      options={[
+                        { value: 'PHP', label: 'PHP (₱)', sublabel: 'Philippine Peso' },
+                        { value: 'USD', label: 'USD ($)', sublabel: 'US Dollar' },
+                        { value: 'EUR', label: 'EUR (€)', sublabel: 'Euro' },
+                        { value: 'JPY', label: 'JPY (¥)', sublabel: 'Japanese Yen' },
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                      Language
+                    </label>
+                    <LargaSelect
+                      value={settings.language}
+                      onChange={(v) => updateSettings({ language: v as LanguageCode })}
+                      options={[
+                        { value: 'en', label: 'English' },
+                        { value: 'fil', label: 'Filipino' },
+                        { value: 'ceb', label: 'Cebuano' },
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                      Monthly Budget (₱)
+                    </label>
+                    <input
+                      type="number"
+                      min={500}
+                      step={500}
+                      value={settings.monthlyBudgetPhp}
+                      onChange={(e) =>
+                        updateSettings({
+                          monthlyBudgetPhp: Math.max(500, Number(e.target.value) || 500),
+                        })
+                      }
+                      className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code font-bold text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeSection === 'privacy' && (
+            <div className="p-6 space-y-5">
               <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
-                  Language
-                </label>
-                <select
-                  value={settings.language}
-                  onChange={(e) =>
-                    updateSettings({ language: e.target.value as LanguageCode })
-                  }
-                  className="larga-input w-full px-3 py-2 rounded-lg"
+                <div className="text-sm font-bold text-[var(--text-primary)]">
+                  Privacy &amp; Friend Visibility
+                </div>
+                <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Friends only see what you explicitly allow. Private location history is never shared automatically.
+                </div>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                {[
+                  {
+                    title: 'Optional Location Tracking',
+                    desc: 'Suggest visit confirmations when arriving at a new city.',
+                    checked: settings.locationTracking,
+                    onChange: (v: boolean) => updateSettings({ locationTracking: v }),
+                  },
+                  {
+                    title: 'Share Exploration Map with Friends',
+                    desc: 'Allow accepted friends to compare confirmed places with you.',
+                    checked: settings.privacy.shareMapWithFriends,
+                    onChange: (v: boolean) =>
+                      updateSettings({
+                        privacy: { ...settings.privacy, shareMapWithFriends: v },
+                      }),
+                  },
+                  {
+                    title: 'Share Travel Statistics',
+                    desc: 'Show your total distance and trips on friend comparisons & leaderboards.',
+                    checked: settings.privacy.shareStatsWithFriends,
+                    onChange: (v: boolean) =>
+                      updateSettings({
+                        privacy: { ...settings.privacy, shareStatsWithFriends: v },
+                      }),
+                  },
+                  {
+                    title: 'Public Travel Passport Link',
+                    desc: 'Allow anyone with your passport link to view your stamped badges.',
+                    checked: settings.privacy.publicPassport,
+                    onChange: (v: boolean) =>
+                      updateSettings({
+                        privacy: { ...settings.privacy, publicPassport: v },
+                      }),
+                  },
+                ].map((row) => (
+                  <div
+                    key={row.title}
+                    className="larga-elevated rounded-2xl p-4 flex items-center justify-between gap-4"
+                  >
+                    <div>
+                      <div className="font-bold text-[var(--text-primary)]">{row.title}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                        {row.desc}
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={row.checked}
+                      onChange={row.onChange}
+                      label={row.title}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeSection === 'notifications' && (
+            <div className="p-6 space-y-5">
+              <div>
+                <div className="text-sm font-bold text-[var(--text-primary)]">Notifications</div>
+                <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Choose which alerts appear while using Larga.
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                {[
+                  {
+                    key: 'ticketReminders' as const,
+                    label: 'Ticket Reminders',
+                    desc: 'Alerts before upcoming departures',
+                  },
+                  {
+                    key: 'achievementUnlocks' as const,
+                    label: 'Badge Unlocks',
+                    desc: 'When a new milestone is stamped',
+                  },
+                  {
+                    key: 'friendActivity' as const,
+                    label: 'Friend Activity',
+                    desc: 'Shared trips and friend requests',
+                  },
+                  {
+                    key: 'budgetAlerts' as const,
+                    label: 'Budget Alerts',
+                    desc: 'When nearing monthly fare limit',
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.key}
+                    className="larga-elevated rounded-2xl p-4 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="font-bold text-[var(--text-primary)]">{item.label}</div>
+                      <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        {item.desc}
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={settings.notifications[item.key]}
+                      onChange={(v) =>
+                        updateSettings({
+                          notifications: { ...settings.notifications, [item.key]: v },
+                        })
+                      }
+                      label={item.label}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeSection === 'pass' && (
+            <div className="p-6 space-y-5">
+              <div>
+                <div className="text-sm font-bold text-[var(--text-primary)]">
+                  My Travel Pass ID &amp; Storage
+                </div>
+                <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Your tamper-proof digital stamp identity for tickets and badges.
+                </div>
+              </div>
+
+              <div className="larga-elevated rounded-2xl p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    {profile.walletConnected ? 'Travel Pass Active' : 'Travel Pass Paused'}
+                  </span>
+                  <span className="font-mono-code text-[11px] text-[var(--text-muted)]">
+                    {profile.passportId}
+                  </span>
+                </div>
+                <div className="font-mono-code text-[11px] text-[var(--text-secondary)] break-all">
+                  {profile.walletAddress}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 flex-wrap pt-1">
+                <button
+                  type="button"
+                  onClick={toggleWalletConnection}
+                  className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
                 >
-                  <option value="en">English</option>
-                  <option value="fil">Filipino (Tagalog)</option>
-                  <option value="ceb">Cebuano (Bisaya)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
-                  Monthly Budget (PHP ₱)
-                </label>
-                <input
-                  type="number"
-                  min={500}
-                  step={500}
-                  value={settings.monthlyBudgetPhp}
-                  onChange={(e) =>
-                    updateSettings({
-                      monthlyBudgetPhp: Math.max(500, Number(e.target.value) || 500),
-                    })
-                  }
-                  className="larga-input w-full px-3 py-2 rounded-lg font-mono-code"
-                />
+                  {profile.walletConnected ? 'Pause Travel Pass' : 'Enable Travel Pass'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetOpen(true)}
+                  className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset Demo Data
+                </button>
               </div>
             </div>
-          </div>
-
-          {/* Row 3: Privacy & Friend Visibility */}
-          <div className="px-6 sm:px-8 py-6 space-y-4">
-            <div>
-              <div className="text-base font-semibold text-[var(--text-primary)]">
-                Privacy &amp; Location Controls
-              </div>
-              <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-                Friends only see what you explicitly enable. Private location history is never shared automatically.
-              </div>
-            </div>
-
-            <div className="space-y-3.5 text-xs">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium text-[var(--text-primary)]">
-                    Optional Location Tracking
-                  </div>
-                  <div className="text-[var(--text-secondary)]">
-                    Suggest visit confirmations when you arrive at a new city.
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={settings.locationTracking}
-                  onChange={(v) => updateSettings({ locationTracking: v })}
-                  label="Optional Location Tracking"
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium text-[var(--text-primary)]">
-                    Share Exploration Map with Friends
-                  </div>
-                  <div className="text-[var(--text-secondary)]">
-                    Allow accepted friends to compare confirmed destinations with you.
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={settings.privacy.shareMapWithFriends}
-                  onChange={(v) =>
-                    updateSettings({
-                      privacy: { ...settings.privacy, shareMapWithFriends: v },
-                    })
-                  }
-                  label="Share Exploration Map with Friends"
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium text-[var(--text-primary)]">
-                    Share Travel Statistics
-                  </div>
-                  <div className="text-[var(--text-secondary)]">
-                    Display your total distance and journey counts on friend leaderboards.
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={settings.privacy.shareStatsWithFriends}
-                  onChange={(v) =>
-                    updateSettings({
-                      privacy: { ...settings.privacy, shareStatsWithFriends: v },
-                    })
-                  }
-                  label="Share Travel Statistics"
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="font-medium text-[var(--text-primary)]">
-                    Public Travel Passport Link
-                  </div>
-                  <div className="text-[var(--text-secondary)]">
-                    Allow anyone with your passport link to view your badges.
-                  </div>
-                </div>
-                <ToggleSwitch
-                  checked={settings.privacy.publicPassport}
-                  onChange={(v) =>
-                    updateSettings({
-                      privacy: { ...settings.privacy, publicPassport: v },
-                    })
-                  }
-                  label="Public Travel Passport Link"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Row 4: Notifications */}
-          <div className="px-6 sm:px-8 py-6 space-y-4">
-            <div>
-              <div className="text-base font-semibold text-[var(--text-primary)]">
-                Notifications
-              </div>
-              <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-                Choose which alerts appear while using Larga.
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-              <div className="flex items-center justify-between gap-3 larga-elevated rounded-lg p-3">
-                <span className="font-medium">Ticket Reminders</span>
-                <ToggleSwitch
-                  checked={settings.notifications.ticketReminders}
-                  onChange={(v) =>
-                    updateSettings({
-                      notifications: { ...settings.notifications, ticketReminders: v },
-                    })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3 larga-elevated rounded-lg p-3">
-                <span className="font-medium">Achievement Unlocks</span>
-                <ToggleSwitch
-                  checked={settings.notifications.achievementUnlocks}
-                  onChange={(v) =>
-                    updateSettings({
-                      notifications: { ...settings.notifications, achievementUnlocks: v },
-                    })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3 larga-elevated rounded-lg p-3">
-                <span className="font-medium">Friend Activity</span>
-                <ToggleSwitch
-                  checked={settings.notifications.friendActivity}
-                  onChange={(v) =>
-                    updateSettings({
-                      notifications: { ...settings.notifications, friendActivity: v },
-                    })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3 larga-elevated rounded-lg p-3">
-                <span className="font-medium">Budget Alerts</span>
-                <ToggleSwitch
-                  checked={settings.notifications.budgetAlerts}
-                  onChange={(v) =>
-                    updateSettings({
-                      notifications: { ...settings.notifications, budgetAlerts: v },
-                    })
-                  }
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Row 5: Connected Travel Pass & Prototype Data */}
-          <div className="px-6 sm:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-base font-semibold text-[var(--text-primary)]">
-                My Travel Pass ID &amp; Demo Data
-              </div>
-              <div className="text-xs text-[var(--text-secondary)] flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                {profile.walletConnected ? 'Travel Pass Ready (Tamper-Proof Stamps On)' : 'Travel Pass Paused'} ·{' '}
-                <span className="font-mono-code">
-                  {profile.walletAddress.slice(0, 10)}...{profile.walletAddress.slice(-6)}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={toggleWalletConnection}
-                className="larga-btn-secondary px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
-              >
-                {profile.walletConnected ? 'Pause Travel Pass' : 'Enable Travel Pass'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmResetOpen(true)}
-                className="larga-btn-secondary px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reset Demo Data
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       </div>
+
       <ConfirmDialog
         open={confirmResetOpen}
         onClose={() => setConfirmResetOpen(false)}
