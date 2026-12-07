@@ -88,22 +88,48 @@ export const ExplorePage: React.FC = () => {
 
     try {
       const res = await fetch(
-        `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`
+        `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=en&limit=1`
       );
       if (res.ok) {
         const data = await res.json();
         const feat = data?.features?.[0];
-        const p = feat?.properties || {};
+        if (feat?.properties) {
+          const p = feat.properties;
+          const primary =
+            p.name ||
+            [p.housenumber, p.street].filter(Boolean).join(' ') ||
+            p.district ||
+            p.city ||
+            p.county ||
+            p.state ||
+            p.country ||
+            'Dropped Location';
+          const parts = [p.street, p.district, p.city || p.county, p.state, p.country].filter(
+            (v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx && v !== primary
+          );
+          setCustomPin({
+            lat,
+            lng,
+            label: primary,
+            address: parts.join(', ') || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+            city: p.city || p.county || p.state || primary,
+            country: p.country || 'World',
+            zoom,
+            resolving: false,
+          });
+          return;
+        }
+      }
+
+      // Secondary English fallback (handles coastal, rural, and sea coordinates cleanly)
+      const bdcRes = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`
+      );
+      if (bdcRes.ok) {
+        const bdc = await bdcRes.json();
         const primary =
-          p.name ||
-          [p.housenumber, p.street].filter(Boolean).join(' ') ||
-          p.district ||
-          p.city ||
-          p.county ||
-          p.state ||
-          p.country ||
-          'Dropped Location';
-        const parts = [p.street, p.district, p.city || p.county, p.state, p.country].filter(
+          bdc.locality || bdc.city || bdc.principalSubdivision || bdc.countryName || 'Pinned Location';
+        const parts = [bdc.city, bdc.principalSubdivision, bdc.countryName].filter(
           (v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx && v !== primary
         );
         setCustomPin({
@@ -111,8 +137,8 @@ export const ExplorePage: React.FC = () => {
           lng,
           label: primary,
           address: parts.join(', ') || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-          city: p.city || p.county || p.state || primary,
-          country: p.country || 'World',
+          city: bdc.city || bdc.principalSubdivision || primary,
+          country: bdc.countryName || 'World',
           zoom,
           resolving: false,
         });
@@ -185,7 +211,7 @@ export const ExplorePage: React.FC = () => {
       setSearchingGlobal(true);
       try {
         const res = await fetch(
-          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6`,
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lang=en&limit=6`,
           { signal: controller.signal }
         );
         if (res.ok) {

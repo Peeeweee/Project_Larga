@@ -103,7 +103,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     };
   }, [onMapClickCoordinate]);
 
-  // Update tile layer on theme or layerStyle change (100% free, zero API keys)
+  // Update tile layer on theme or layerStyle change (100% free, zero API keys, English/Romanized labels worldwide)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -114,7 +114,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     const url =
       layerStyle === 'satellite'
         ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
     tileLayerRef.current = L.tileLayer(url, {
       maxZoom: 19,
@@ -125,8 +125,8 @@ export const TravelMap: React.FC<TravelMapProps> = ({
       if (layerStyle === 'ink') {
         tilePane.style.filter =
           theme === 'dark'
-            ? 'grayscale(100%) invert(92%) contrast(1.06) brightness(0.92)'
-            : 'grayscale(100%) contrast(1.05) brightness(1.02)';
+            ? 'grayscale(100%) invert(92%) contrast(1.08) brightness(0.92)'
+            : 'grayscale(100%) contrast(1.06) brightness(1.02)';
       } else {
         tilePane.style.filter = 'none';
       }
