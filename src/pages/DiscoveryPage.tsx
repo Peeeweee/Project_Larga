@@ -11,9 +11,10 @@ import {
   Calendar,
   X,
   CheckCircle2,
+  Pencil,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
-import type { Destination, DestinationCategory, TransportMode } from '../types/larga';
+import type { Destination, DestinationCategory, PlannedTrip, TransportMode } from '../types/larga';
 import {
   ConfirmDialog,
   EmptyState,
@@ -36,7 +37,10 @@ export const DiscoveryPage: React.FC<{
     state,
     toggleWishlist,
     focusDestinationOnMap,
+    updateCustomDestination,
+    removeCustomDestination,
     addPlannedTrip,
+    updatePlannedTrip,
     removePlannedTrip,
     setActivePage,
   } = useLarga();
@@ -61,9 +65,38 @@ export const DiscoveryPage: React.FC<{
   const [confirmRemovePlan, setConfirmRemovePlan] = useState<{ id: string; name: string } | null>(
     null
   );
+  const [editingPlan, setEditingPlan] = useState<PlannedTrip | null>(null);
+  const [editPlanDate, setEditPlanDate] = useState('');
+  const [editPlanBudget, setEditPlanBudget] = useState('');
+  const [editPlanNotes, setEditPlanNotes] = useState('');
+  const [confirmEditPlanOpen, setConfirmEditPlanOpen] = useState(false);
+
+  const [editingPinned, setEditingPinned] = useState<Destination | null>(null);
+  const [editPinName, setEditPinName] = useState('');
+  const [editPinCategory, setEditPinCategory] = useState<DestinationCategory>('urban');
+  const [editPinBudget, setEditPinBudget] = useState('');
+  const [editPinNotes, setEditPinNotes] = useState('');
+  const [confirmEditPinnedOpen, setConfirmEditPinnedOpen] = useState(false);
+  const [confirmRemovePinned, setConfirmRemovePinned] = useState<Destination | null>(null);
+
   const [planDate, setPlanDate] = useState('2027-01-20');
   const [planMode, setPlanMode] = useState<TransportMode>('bus');
   const [planNotes, setPlanNotes] = useState('');
+
+  const openEditPinned = (dest: Destination) => {
+    setEditingPinned(dest);
+    setEditPinName(dest.name);
+    setEditPinCategory(dest.category);
+    setEditPinBudget(String(dest.estimatedBudgetPhp));
+    setEditPinNotes(dest.description);
+  };
+
+  const openEditPlan = (pt: PlannedTrip) => {
+    setEditingPlan(pt);
+    setEditPlanDate(pt.targetDate);
+    setEditPlanBudget(String(pt.estimatedCostPhp));
+    setEditPlanNotes(pt.notes);
+  };
 
   const currency = state.settings.currency;
 
@@ -232,14 +265,24 @@ export const DiscoveryPage: React.FC<{
                     <span className="font-bold text-sm text-[var(--text-primary)]">
                       {pt.destinationName}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmRemovePlan({ id: pt.id, name: pt.destinationName })}
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                      title="Remove"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditPlan(pt)}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="Edit planned trip"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemovePlan({ id: pt.id, name: pt.destinationName })}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="Remove"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
                     <span>
@@ -465,21 +508,43 @@ export const DiscoveryPage: React.FC<{
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleWishlist(dest.id)}
-                        className={`p-1.5 rounded-full border cursor-pointer transition-colors ${
-                          dest.wishlist
-                            ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
-                            : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                        }`}
-                        title="Toggle wishlist"
-                      >
-                        <Bookmark
-                          className="w-3.5 h-3.5"
-                          fill={dest.wishlist ? 'currentColor' : 'none'}
-                        />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {dest.savedFromExplore && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditPinned(dest)}
+                              className="p-1.5 rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+                              title="Edit pinned place"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemovePinned(dest)}
+                              className="p-1.5 rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+                              title="Remove pinned place"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => toggleWishlist(dest.id)}
+                          className={`p-1.5 rounded-full border cursor-pointer transition-colors ${
+                            dest.wishlist
+                              ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                              : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                          }`}
+                          title="Toggle wishlist"
+                        >
+                          <Bookmark
+                            className="w-3.5 h-3.5"
+                            fill={dest.wishlist ? 'currentColor' : 'none'}
+                          />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Title & Subtitle */}
@@ -618,6 +683,147 @@ export const DiscoveryPage: React.FC<{
           </form>
         )}
       </Modal>
+      {/* Edit Pinned Place Modal */}
+      <Modal
+        open={Boolean(editingPinned)}
+        onClose={() => setEditingPinned(null)}
+        title="Edit Pinned Place"
+        subtitle={editingPinned ? `${editingPinned.province}, ${editingPinned.country}` : undefined}
+        maxWidthClass="max-w-md"
+      >
+        {editingPinned && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setConfirmEditPinnedOpen(true);
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Place Name</label>
+              <input
+                type="text"
+                required
+                value={editPinName}
+                onChange={(e) => setEditPinName(e.target.value)}
+                className="larga-input w-full px-3 py-2.5 rounded-xl"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Category</label>
+                <LargaSelect
+                  value={editPinCategory}
+                  onChange={(v) => setEditPinCategory(v as DestinationCategory)}
+                  options={[
+                    { value: 'urban', label: 'Urban' },
+                    { value: 'coastal', label: 'Coastal' },
+                    { value: 'mountain', label: 'Mountain' },
+                    { value: 'heritage', label: 'Heritage' },
+                    { value: 'island', label: 'Island' },
+                    { value: 'international', label: 'International' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Est. Budget (₱)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editPinBudget}
+                  onChange={(e) => setEditPinBudget(e.target.value)}
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Notes</label>
+              <textarea
+                rows={2}
+                value={editPinNotes}
+                onChange={(e) => setEditPinNotes(e.target.value)}
+                className="larga-input w-full px-3 py-2.5 rounded-xl"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingPinned(null)}
+                className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer">
+                Save Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Edit Planned Trip Modal */}
+      <Modal
+        open={Boolean(editingPlan)}
+        onClose={() => setEditingPlan(null)}
+        title="Edit Planned Trip"
+        subtitle={editingPlan?.destinationName}
+        maxWidthClass="max-w-md"
+      >
+        {editingPlan && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setConfirmEditPlanOpen(true);
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Target Date</label>
+                <input
+                  type="date"
+                  required
+                  value={editPlanDate}
+                  onChange={(e) => setEditPlanDate(e.target.value)}
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Est. Budget (₱)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editPlanBudget}
+                  onChange={(e) => setEditPlanBudget(e.target.value)}
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Notes</label>
+              <textarea
+                rows={2}
+                value={editPlanNotes}
+                onChange={(e) => setEditPlanNotes(e.target.value)}
+                className="larga-input w-full px-3 py-2.5 rounded-xl"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingPlan(null)}
+                className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer">
+                Save Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
       {/* Confirm Remove Planned Trip Dialog */}
       <ConfirmDialog
         open={Boolean(confirmRemovePlan)}
@@ -625,6 +831,7 @@ export const DiscoveryPage: React.FC<{
         onConfirm={() => {
           if (confirmRemovePlan) removePlannedTrip(confirmRemovePlan.id);
         }}
+        actionType="delete"
         title="Remove Planned Trip?"
         description={
           confirmRemovePlan
@@ -632,6 +839,86 @@ export const DiscoveryPage: React.FC<{
             : ''
         }
         confirmLabel="Yes, Remove"
+      />
+
+      {/* Confirm Edit Pinned Place Dialog */}
+      <ConfirmDialog
+        open={confirmEditPinnedOpen && Boolean(editingPinned)}
+        onClose={() => setConfirmEditPinnedOpen(false)}
+        onConfirm={() => {
+          if (!editingPinned) return;
+          updateCustomDestination(editingPinned.id, {
+            name: editPinName.trim() || editingPinned.name,
+            category: editPinCategory,
+            estimatedBudgetPhp: Math.max(0, Number(editPinBudget) || 0),
+            description: editPinNotes.trim(),
+          });
+          setEditingPinned(null);
+        }}
+        actionType="edit"
+        title="Save Pinned Place Changes?"
+        description="Update this pinned destination across Discover and your Explore map."
+        confirmLabel="Yes, Save Changes"
+        details={
+          editingPinned
+            ? [
+                { label: 'Name', value: editPinName.trim() || editingPinned.name },
+                { label: 'Category', value: editPinCategory },
+              ]
+            : undefined
+        }
+      />
+
+      {/* Confirm Remove Pinned Place Dialog */}
+      <ConfirmDialog
+        open={Boolean(confirmRemovePinned)}
+        onClose={() => setConfirmRemovePinned(null)}
+        onConfirm={() => {
+          if (confirmRemovePinned) removeCustomDestination(confirmRemovePinned.id);
+        }}
+        actionType="delete"
+        badge="REMOVE PINNED PLACE"
+        title="Delete Pinned Place?"
+        description="This will permanently remove this pinned destination from Discover and your Explore map."
+        confirmLabel="Yes, Delete Place"
+        details={
+          confirmRemovePinned
+            ? [
+                { label: 'Place', value: confirmRemovePinned.name },
+                {
+                  label: 'Location',
+                  value: `${confirmRemovePinned.province}, ${confirmRemovePinned.country}`,
+                },
+              ]
+            : undefined
+        }
+      />
+
+      {/* Confirm Edit Planned Trip Dialog */}
+      <ConfirmDialog
+        open={confirmEditPlanOpen && Boolean(editingPlan)}
+        onClose={() => setConfirmEditPlanOpen(false)}
+        onConfirm={() => {
+          if (!editingPlan) return;
+          updatePlannedTrip(editingPlan.id, {
+            targetDate: editPlanDate,
+            estimatedCostPhp: Math.max(0, Number(editPlanBudget) || 0),
+            notes: editPlanNotes.trim(),
+          });
+          setEditingPlan(null);
+        }}
+        actionType="edit"
+        title="Update Planned Trip?"
+        description="Save these updated schedule and budget details to your planned trip."
+        confirmLabel="Yes, Save Changes"
+        details={
+          editingPlan
+            ? [
+                { label: 'Destination', value: editingPlan.destinationName },
+                { label: 'Target Date', value: formatShortDate(editPlanDate) },
+              ]
+            : undefined
+        }
       />
     </div>
   );
