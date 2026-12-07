@@ -59,6 +59,7 @@ export const SettingsPage: React.FC = () => {
   const { settings, profile } = state;
   const [activeSection, setActiveSection] = useState<SettingsSection>('general');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmPassToggleOpen, setConfirmPassToggleOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -368,7 +369,7 @@ export const SettingsPage: React.FC = () => {
               <div className="flex items-center gap-2.5 flex-wrap pt-1">
                 <button
                   type="button"
-                  onClick={toggleWalletConnection}
+                  onClick={() => setConfirmPassToggleOpen(true)}
                   className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
                 >
                   {profile.walletConnected ? 'Pause Travel Pass' : 'Enable Travel Pass'}
@@ -388,11 +389,32 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       <ConfirmDialog
+        open={confirmPassToggleOpen}
+        onClose={() => setConfirmPassToggleOpen(false)}
+        onConfirm={toggleWalletConnection}
+        actionType="archive"
+        badge={profile.walletConnected ? 'PAUSE TRAVEL PASS' : 'ACTIVATE TRAVEL PASS'}
+        title={profile.walletConnected ? 'Pause your Travel Pass?' : 'Enable your Travel Pass?'}
+        description={
+          profile.walletConnected
+            ? 'Pausing suspends active pass stamping until you turn it back on. Your existing Tamper-Proof Travel Chain stays safely stored.'
+            : 'Enabling reactivates your Travel Pass ID for stamping tickets, visits, and badges.'
+        }
+        confirmLabel={profile.walletConnected ? 'Yes, Pause Pass' : 'Yes, Enable Pass'}
+        details={[
+          { label: 'Passport ID', value: profile.passportId },
+          { label: 'Network', value: profile.walletNetwork },
+        ]}
+      />
+
+      <ConfirmDialog
         open={confirmResetOpen}
         onClose={() => setConfirmResetOpen(false)}
         onConfirm={resetDemoData}
+        actionType="delete"
+        badge="RESET ALL DATA"
         title="Reset Demo Data?"
-        description="This will restore all sample trips, tickets, friends, and pinned places back to their original defaults."
+        description="This will restore all sample trips, tickets, friends, pinned places, and SHA-256 ledger blocks back to their original defaults."
         confirmLabel="Yes, Reset All"
       />
     </div>

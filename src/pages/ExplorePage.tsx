@@ -24,7 +24,7 @@ import {
   type MapLayerStyle,
   type MapZoomPreset,
 } from '../components/map/TravelMap';
-import { LargaSelect, Modal, ModeBadge, PillToggle } from '../components/ui/Primitives';
+import { ConfirmDialog, LargaSelect, Modal, ModeBadge, PillToggle } from '../components/ui/Primitives';
 import { DiscoveryPage } from './DiscoveryPage';
 import { formatMoney, formatShortDate } from '../utils/format';
 
@@ -95,6 +95,10 @@ export const ExplorePage: React.FC = () => {
   const [assignStatus, setAssignStatus] = useState<'wishlist' | 'visited' | 'unexplored'>('wishlist');
   const [assignBudget, setAssignBudget] = useState('1500');
   const [assignNotes, setAssignNotes] = useState('');
+  const [pendingVisitToggle, setPendingVisitToggle] = useState<{
+    dest: Destination;
+    nextVisited: boolean;
+  } | null>(null);
 
   // Global street & place search (OpenStreetMap Nominatim — 100% free, whole world)
   const [searchQuery, setSearchQuery] = useState('');
@@ -726,7 +730,10 @@ export const ExplorePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() =>
-                        confirmVisit(selectedDestination.id, !selectedDestination.visited)
+                        setPendingVisitToggle({
+                          dest: selectedDestination,
+                          nextVisited: !selectedDestination.visited,
+                        })
                       }
                       className="larga-btn-primary px-3 py-2 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
@@ -1028,6 +1035,44 @@ export const ExplorePage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Branded Confirmation Notifier for Confirming / Unmarking Visited Stamp */}
+      <ConfirmDialog
+        open={Boolean(pendingVisitToggle)}
+        onClose={() => setPendingVisitToggle(null)}
+        onConfirm={() => {
+          if (!pendingVisitToggle) return;
+          confirmVisit(pendingVisitToggle.dest.id, pendingVisitToggle.nextVisited);
+        }}
+        actionType={pendingVisitToggle?.nextVisited ? 'transaction' : 'archive'}
+        badge={
+          pendingVisitToggle?.nextVisited ? 'VISIT STAMP · SHA-256 BLOCK' : 'UNMARK VISIT STAMP'
+        }
+        title={
+          pendingVisitToggle?.nextVisited
+            ? 'Confirm visit & stamp passport?'
+            : 'Remove visited mark?'
+        }
+        description={
+          pendingVisitToggle?.nextVisited
+            ? 'Confirming this destination will seal a verified VISIT_CONFIRMED block onto your Tamper-Proof Travel Chain and update your exploration progress.'
+            : 'This will remove the visited status from your map and lower your exploration count.'
+        }
+        confirmLabel={
+          pendingVisitToggle?.nextVisited ? 'Yes, Confirm Visit' : 'Yes, Unmark Visit'
+        }
+        details={
+          pendingVisitToggle
+            ? [
+                { label: 'Destination', value: pendingVisitToggle.dest.name },
+                {
+                  label: 'Location',
+                  value: `${pendingVisitToggle.dest.province}, ${pendingVisitToggle.dest.country}`,
+                },
+              ]
+            : undefined
+        }
+      />
     </div>
   );
 };

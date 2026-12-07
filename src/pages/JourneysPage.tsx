@@ -96,6 +96,10 @@ export const JourneysPage: React.FC = () => {
   const [form, setForm] = useState<JourneyFormState>(DEFAULT_FORM);
   const [detailJourney, setDetailJourney] = useState<Journey | null>(null);
   const [confirmDeleteJourney, setConfirmDeleteJourney] = useState<Journey | null>(null);
+  const [pendingEditPayload, setPendingEditPayload] = useState<{
+    id: string;
+    payload: Omit<Journey, 'id'>;
+  } | null>(null);
 
   useEffect(() => {
     if (pendingOpenLogTrip) {
@@ -215,10 +219,10 @@ export const JourneysPage: React.FC = () => {
     };
 
     if (editingId) {
-      updateJourney(editingId, payload);
-    } else {
-      addJourney(payload);
+      setPendingEditPayload({ id: editingId, payload });
+      return;
     }
+    addJourney(payload);
     setFormOpen(false);
   };
 
@@ -940,13 +944,63 @@ export const JourneysPage: React.FC = () => {
         onConfirm={() => {
           if (confirmDeleteJourney) deleteJourney(confirmDeleteJourney.id);
         }}
+        actionType="delete"
         title="Delete This Trip?"
-        description={
-          confirmDeleteJourney
-            ? `Remove "${confirmDeleteJourney.originName} → ${confirmDeleteJourney.destinationName}" (${formatShortDate(confirmDeleteJourney.date)}) from your travel history and spending totals?`
-            : ''
-        }
+        description="This will permanently remove this trip from your travel logbook and recalculate your spending totals."
         confirmLabel="Yes, Delete Trip"
+        details={
+          confirmDeleteJourney
+            ? [
+                {
+                  label: 'Route',
+                  value: `${confirmDeleteJourney.originName} → ${confirmDeleteJourney.destinationName}`,
+                },
+                { label: 'Date', value: formatShortDate(confirmDeleteJourney.date) },
+                {
+                  label: 'Fare',
+                  value: formatMoney(confirmDeleteJourney.farePhp, currency),
+                },
+              ]
+            : undefined
+        }
+      />
+
+      {/* Confirm Edit Trip Dialog */}
+      <ConfirmDialog
+        open={Boolean(pendingEditPayload)}
+        onClose={() => setPendingEditPayload(null)}
+        onConfirm={() => {
+          if (!pendingEditPayload) return;
+          updateJourney(pendingEditPayload.id, pendingEditPayload.payload);
+          setPendingEditPayload(null);
+          setFormOpen(false);
+        }}
+        actionType="edit"
+        title="Save Trip Changes?"
+        description="Confirm updating this trip record in your travel logbook and spending analytics."
+        confirmLabel="Yes, Save Changes"
+        details={
+          pendingEditPayload
+            ? [
+                {
+                  label: 'Route',
+                  value: `${pendingEditPayload.payload.originName} → ${pendingEditPayload.payload.destinationName}`,
+                },
+                {
+                  label: 'Date',
+                  value: `${formatShortDate(pendingEditPayload.payload.date)} · ${pendingEditPayload.payload.time}`,
+                },
+                {
+                  label: 'Mode & Operator',
+                  value: `${TRANSPORT_MODE_META[pendingEditPayload.payload.mode].label} · ${pendingEditPayload.payload.operator}`,
+                },
+                {
+                  label: 'Fare',
+                  value: formatMoney(pendingEditPayload.payload.farePhp, currency),
+                },
+              ]
+            : undefined
+        }
       />
     </div>
   );

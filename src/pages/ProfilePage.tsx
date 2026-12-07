@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import { ACHIEVEMENT_DEFS } from '../data/seedData';
-import { Modal } from '../components/ui/Primitives';
+import { ConfirmDialog, Modal } from '../components/ui/Primitives';
 import { formatDistance, formatShortDate, TRANSPORT_MODE_META } from '../utils/format';
 import { verifyLedgerIntegrity, type ChainAuditReport } from '../utils/blockchain';
 import { isWeb3WalletAvailable, signWithPolygonWallet } from '../utils/polygonClient';
@@ -40,6 +40,9 @@ export const ProfilePage: React.FC = () => {
   const [auditReport, setAuditReport] = useState<ChainAuditReport | null>(null);
   const [auditing, setAuditing] = useState(false);
   const [signedProof, setSignedProof] = useState<string | null>(null);
+  const [confirmProfileAction, setConfirmProfileAction] = useState<
+    'save-profile' | 'toggle-pass' | 'sign-proof' | null
+  >(null);
 
   const ledgerBlocks = state.ledgerBlocks || [];
   const unlockedAchievements = ACHIEVEMENT_DEFS.filter(
@@ -49,6 +52,10 @@ export const ProfilePage: React.FC = () => {
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    setConfirmProfileAction('save-profile');
+  };
+
+  const executeSaveProfile = () => {
     const initials = name
       .split(' ')
       .map((p) => p[0])
@@ -295,7 +302,7 @@ export const ProfilePage: React.FC = () => {
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => void handleSignPassport()}
+                onClick={() => setConfirmProfileAction('sign-proof')}
                 className="larga-btn-secondary py-2 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" />
@@ -303,7 +310,7 @@ export const ProfilePage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={toggleWalletConnection}
+                onClick={() => setConfirmProfileAction('toggle-pass')}
                 className="larga-btn-secondary py-2 rounded-full text-xs font-bold cursor-pointer"
               >
                 {state.profile.walletConnected ? 'Pause Pass' : 'Enable Pass'}
@@ -476,6 +483,76 @@ export const ProfilePage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Branded Confirmation Notifier for Passport Actions (Edit, Pause/Enable Pass, Sign Proof) */}
+      <ConfirmDialog
+        open={Boolean(confirmProfileAction)}
+        onClose={() => setConfirmProfileAction(null)}
+        onConfirm={() => {
+          if (confirmProfileAction === 'save-profile') {
+            executeSaveProfile();
+          } else if (confirmProfileAction === 'toggle-pass') {
+            toggleWalletConnection();
+          } else if (confirmProfileAction === 'sign-proof') {
+            void handleSignPassport();
+          }
+        }}
+        actionType={
+          confirmProfileAction === 'save-profile'
+            ? 'edit'
+            : confirmProfileAction === 'toggle-pass'
+              ? 'archive'
+              : 'transaction'
+        }
+        badge={
+          confirmProfileAction === 'save-profile'
+            ? 'EDIT PASSPORT'
+            : confirmProfileAction === 'toggle-pass'
+              ? state.profile.walletConnected
+                ? 'PAUSE TRAVEL PASS'
+                : 'ACTIVATE TRAVEL PASS'
+              : 'POLYGON · EIP-191 SIGNATURE'
+        }
+        title={
+          confirmProfileAction === 'save-profile'
+            ? 'Update Travel Passport?'
+            : confirmProfileAction === 'toggle-pass'
+              ? state.profile.walletConnected
+                ? 'Pause your Travel Pass?'
+                : 'Re-enable your Travel Pass?'
+              : 'Sign cryptographic proof?'
+        }
+        description={
+          confirmProfileAction === 'save-profile'
+            ? 'Save these identity changes to your Digital Travel Passport and social profile.'
+            : confirmProfileAction === 'toggle-pass'
+              ? state.profile.walletConnected
+                ? 'Pausing temporarily suspends active pass signing until you re-enable it. Your existing SHA-256 chain stays intact.'
+                : 'Re-enabling activates your Travel Pass for stamping new tickets, visits, and badges.'
+              : 'This will request an EIP-191 personal message signature from your Polygon wallet via Viem to prove ownership of your passport.'
+        }
+        confirmLabel={
+          confirmProfileAction === 'save-profile'
+            ? 'Yes, Save Profile'
+            : confirmProfileAction === 'toggle-pass'
+              ? state.profile.walletConnected
+                ? 'Yes, Pause Pass'
+                : 'Yes, Enable Pass'
+              : 'Sign with Wallet'
+        }
+        details={
+          confirmProfileAction === 'save-profile'
+            ? [
+                { label: 'Full Name', value: name.trim() || state.profile.name },
+                { label: 'Username', value: username.trim() || state.profile.username },
+                { label: 'Home City', value: homeCity.trim() || state.profile.homeCity },
+              ]
+            : [
+                { label: 'Passport ID', value: state.profile.passportId },
+                { label: 'Network', value: state.profile.walletNetwork },
+              ]
+        }
+      />
     </div>
   );
 };
