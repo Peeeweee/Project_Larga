@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Bookmark,
@@ -28,7 +28,9 @@ export const DiscoveryPage: React.FC<{
   embedded?: boolean;
   onPinOnMap?: () => void;
   onSelectOnMap?: (destinationId: string) => void;
-}> = ({ embedded = false, onPinOnMap, onSelectOnMap }) => {
+  /** Incrementing signal from Explore to switch directly to Pinned/All and reset filters */
+  focusPinnedSignal?: number;
+}> = ({ embedded = false, onPinOnMap, onSelectOnMap, focusPinnedSignal = 0 }) => {
   const {
     state,
     toggleWishlist,
@@ -43,6 +45,16 @@ export const DiscoveryPage: React.FC<{
   const [category, setCategory] = useState<'all' | DestinationCategory>('all');
   const [maxBudget, setMaxBudget] = useState<'all' | '1500' | '3500' | '10000'>('all');
   const [showPlannedDrawer, setShowPlannedDrawer] = useState(false);
+
+  // When a user saves/pins a new spot from Explore, immediately reset filters and show Pinned from Map
+  useEffect(() => {
+    if (focusPinnedSignal > 0) {
+      setSearch('');
+      setCategory('all');
+      setMaxBudget('all');
+      setCollection('saved');
+    }
+  }, [focusPinnedSignal]);
 
   const [planDest, setPlanDest] = useState<Destination | null>(null);
   const [planDate, setPlanDate] = useState('2027-01-20');
@@ -72,15 +84,16 @@ export const DiscoveryPage: React.FC<{
     });
   }, [state.destinations, collection, category, maxBudget, search]);
 
-  // Featured hero pick (top unexplored or saved destination)
+  // Featured hero pick only on All / Unexplored tabs; on Pinned / Wishlist show every saved item directly in the grid
   const featured = useMemo(() => {
+    if (collection === 'saved' || collection === 'wishlist') return null;
     return (
       filtered.find((d) => d.savedFromExplore) ||
       filtered.find((d) => !d.visited && d.wishlist) ||
       filtered[0] ||
       null
     );
-  }, [filtered]);
+  }, [filtered, collection]);
 
   const gridDestinations = useMemo(() => {
     if (!featured) return filtered;

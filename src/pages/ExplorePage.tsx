@@ -63,6 +63,7 @@ export const ExplorePage: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(
     focusedDestinationId || null
   );
+  const [focusPinnedSignal, setFocusPinnedSignal] = useState(0);
 
   useEffect(() => {
     if (exploreInitialTab === 'discover') {
@@ -382,6 +383,7 @@ export const ExplorePage: React.FC = () => {
     setAssignModalOpen(false);
     setCustomPin(null);
     setSelectedId(id);
+    setFocusPinnedSignal((n) => n + 1);
     window.setTimeout(() => {
       discoverSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 180);
@@ -910,6 +912,7 @@ export const ExplorePage: React.FC = () => {
       <div ref={discoverSectionRef}>
         <DiscoveryPage
           embedded
+          focusPinnedSignal={focusPinnedSignal}
           onPinOnMap={() => {
             setExpandedGmap(null);
             setPinDropMode(true);
