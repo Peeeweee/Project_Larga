@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ShieldCheck,
-  QrCode,
   Ticket as TicketIcon,
   CheckCircle2,
   RotateCcw,
@@ -10,15 +9,19 @@ import {
   Search,
   Sparkles,
   ExternalLink,
+  ScanLine,
+  ArrowRight,
+  Plus,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { AvailableRoute, Ticket, TicketStatus, TransportMode } from '../types/larga';
 import {
   EmptyState,
+  LargaSelect,
   Modal,
-  ModeBadge,
+  ModeIcon,
   PillToggle,
-  SectionHeader,
+  ToggleSwitch,
 } from '../components/ui/Primitives';
 import {
   ALL_TRANSPORT_MODES,
@@ -32,13 +35,44 @@ import {
   verifySimulatedTicketProof,
 } from '../utils/blockchain';
 
-const STATUS_STYLES: Record<TicketStatus, string> = {
-  confirmed: 'bg-emerald-500/15 text-emerald-500',
-  pending: 'bg-amber-500/15 text-amber-500',
-  used: 'bg-sky-500/15 text-sky-500',
-  cancelled: 'bg-rose-500/15 text-rose-500',
-  refunded: 'bg-violet-500/15 text-violet-400',
-  expired: 'bg-[var(--bg-elevated)] text-[var(--text-muted)]',
+const CITY_CODES: Record<string, string> = {
+  'davao-city': 'DVO',
+  'tagum-city': 'TGM',
+  'panabo-city': 'PNB',
+  'mati-city': 'MTI',
+  gensan: 'GES',
+  'cdo-city': 'CDO',
+  'cebu-city': 'CEB',
+  manila: 'MNL',
+  'quezon-city': 'QZC',
+  'iloilo-city': 'ILO',
+  'samal-island': 'SML',
+  siargao: 'IAO',
+  'bohol-tagbilaran': 'TAG',
+  'baguio-city': 'BAG',
+  singapore: 'SIN',
+  tokyo: 'TYO',
+  bangkok: 'BKK',
+};
+
+function shortCode(id: string, name: string): string {
+  return (
+    CITY_CODES[id] ||
+    name
+      .replace(/City|Island Garden of /gi, '')
+      .trim()
+      .slice(0, 3)
+      .toUpperCase()
+  );
+}
+
+const STATUS_BADGE: Record<TicketStatus, string> = {
+  confirmed: 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]',
+  pending: 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-strong)]',
+  used: 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-hairline)]',
+  cancelled: 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-hairline)] line-through',
+  refunded: 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-hairline)]',
+  expired: 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-hairline)]',
 };
 
 export const TicketsPage: React.FC = () => {
@@ -48,10 +82,15 @@ export const TicketsPage: React.FC = () => {
     validateAndBoardTicket,
     requestRefundTicket,
     confirmPendingTicket,
+    setActivePage,
   } = useLarga();
 
   const [activeTab, setActiveTab] = useState<'wallet' | 'book' | 'ledger'>('wallet');
   const [walletFilter, setWalletFilter] = useState<'all' | 'upcoming' | 'past'>('all');
+  const [selectedTicketId, setSelectedTicketId] = useState<string>(state.tickets[0]?.id || '');
+  const [verificationResult, setVerificationResult] = useState<string | null>(null);
+  const [alsoLogJourney, setAlsoLogJourney] = useState(true);
+
   const [routeSearch, setRouteSearch] = useState('');
   const [routeMode, setRouteMode] = useState<'all' | TransportMode>('all');
 
@@ -59,10 +98,6 @@ export const TicketsPage: React.FC = () => {
   const [bookDate, setBookDate] = useState('2026-12-15');
   const [bookTime, setBookTime] = useState('');
   const [bookPassengers, setBookPassengers] = useState(1);
-
-  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
-  const [verificationResult, setVerificationResult] = useState<string | null>(null);
-  const [alsoLogJourney, setAlsoLogJourney] = useState(true);
 
   const currency = state.settings.currency;
 
@@ -83,6 +118,11 @@ export const TicketsPage: React.FC = () => {
     });
   }, [state.tickets, walletFilter]);
 
+  const activeTicket: Ticket | null =
+    filteredTickets.find((t) => t.id === selectedTicketId) ||
+    filteredTickets[0] ||
+    null;
+
   const filteredRoutes = useMemo(() => {
     return state.availableRoutes.filter((r) => {
       if (routeMode !== 'all' && r.mode !== routeMode) return false;
@@ -95,9 +135,9 @@ export const TicketsPage: React.FC = () => {
     });
   }, [state.availableRoutes, routeMode, routeSearch]);
 
-  const openBookModal = (route: AvailableRoute) => {
+  const openBookModal = (route: AvailableRoute, presetTime?: string) => {
     setBookingRoute(route);
-    setBookTime(route.scheduleTimes[0] || '08:00');
+    setBookTime(presetTime || route.scheduleTimes[0] || '08:00');
     setBookPassengers(1);
   };
 
@@ -113,14 +153,11 @@ export const TicketsPage: React.FC = () => {
     setBookingRoute(null);
     if (issued) {
       setActiveTab('wallet');
-      setSelectedTicket(issued);
+      setWalletFilter('all');
+      setSelectedTicketId(issued.id);
       setVerificationResult(null);
     }
   };
-
-  const liveSelectedTicket = selectedTicket
-    ? state.tickets.find((t) => t.id === selectedTicket.id) || null
-    : null;
 
   const handleVerifyProof = (ticket: Ticket) => {
     const res = verifySimulatedTicketProof(ticket.blockchain);
@@ -128,39 +165,41 @@ export const TicketsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <SectionHeader
-        title="My Tickets"
-        subtitle="Keep all your scanned and booked rides in one place with tamper-proof digital stamps and scannable QR codes."
-        action={
+    <div className="space-y-6">
+      {/* Editorial Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+            <span className="ink-highlight">My Tickets</span>
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-1">
+            Your scannable QR boarding passes, bookable routes, and tamper-proof receipt stamps.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
           <PillToggle
             size="sm"
             value={activeTab}
             onChange={setActiveTab}
             options={[
-              { value: 'wallet', label: `My Tickets (${state.tickets.length})` },
-              { value: 'book', label: 'Browse & Book' },
-              { value: 'ledger', label: 'Receipt History' },
+              { value: 'wallet', label: `Wallet (${state.tickets.length})` },
+              { value: 'book', label: 'Book Route' },
+              { value: 'ledger', label: 'Receipts' },
             ]}
           />
-        }
-      />
-
-      {/* Plain-English Tamper-Proof Explanation Banner */}
-      <div className="larga-elevated rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-          <ShieldCheck className="w-4 h-4 text-[var(--text-primary)] shrink-0" />
-          <span>
-            <strong className="text-[var(--text-primary)]">Tamper-Proof Digital Stamps:</strong>{' '}
-            Every ticket gets a permanent digital receipt stamp powered by blockchain technology—no crypto wallet setup or extra fees needed.
-          </span>
+          <button
+            type="button"
+            onClick={() => setActivePage('scan')}
+            className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ScanLine className="w-3.5 h-3.5" />
+            Scan Ticket
+          </button>
         </div>
-        <span className="font-mono-code text-[11px] text-[var(--text-muted)] shrink-0">
-          Pass ID: {state.profile.walletAddress.slice(0, 8)}...{state.profile.walletAddress.slice(-4)}
-        </span>
       </div>
 
-      {/* TAB 1: WALLET */}
+      {/* TAB 1: APPLE-WALLET SPLIT-PANE STUDIO */}
       {activeTab === 'wallet' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -169,7 +208,7 @@ export const TicketsPage: React.FC = () => {
               value={walletFilter}
               onChange={setWalletFilter}
               options={[
-                { value: 'all', label: 'All Tickets' },
+                { value: 'all', label: 'All Passes' },
                 { value: 'upcoming', label: 'Upcoming' },
                 { value: 'past', label: 'Used & Past' },
               ]}
@@ -177,10 +216,10 @@ export const TicketsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('book')}
-              className="larga-btn-primary px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <TicketIcon className="w-3.5 h-3.5" />
-              Purchase New Ticket
+              <Plus className="w-3.5 h-3.5" />
+              Book New Ticket
             </button>
           </div>
 
@@ -188,167 +227,369 @@ export const TicketsPage: React.FC = () => {
             <EmptyState
               icon={<TicketIcon className="w-5 h-5" />}
               title="No tickets in this view"
-              description="Browse available bus, ferry, train, and flight routes to issue a simulated blockchain QR ticket."
+              description="Scan an official ticket or book a route to issue a verified QR boarding pass."
               action={
                 <button
                   type="button"
                   onClick={() => setActiveTab('book')}
-                  className="larga-btn-primary px-4 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                  className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
                 >
                   Browse Routes
                 </button>
               }
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredTickets.map((t) => (
-                <div
-                  key={t.id}
-                  className="larga-surface rounded-xl p-4 flex flex-col justify-between gap-4 hover:border-[var(--border-strong)] transition-colors"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-code text-xs font-semibold text-[var(--text-primary)]">
-                        {t.ticketCode}
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full ${STATUS_STYLES[t.status]}`}
-                      >
-                        {t.status}
-                      </span>
-                    </div>
-
-                    <div>
-                      <div className="text-base font-semibold text-[var(--text-primary)]">
-                        {t.originName} → {t.destinationName}
-                      </div>
-                      <div className="text-xs text-[var(--text-secondary)] mt-0.5">
-                        {t.operator}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <ModeBadge mode={t.mode} />
-                      <span className="text-xs text-[var(--text-secondary)] inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {formatShortDate(t.departureDate)} · {t.departureTime}
-                      </span>
-                    </div>
-
-                    <div className="larga-elevated rounded-lg p-2.5 flex items-center justify-between text-[11px]">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        {t.blockchain.status === 'verified' ? 'Verified Digital Stamp' : 'Waiting for Confirmation'}
-                      </span>
-                      <span className="font-mono-code text-[var(--text-muted)]">
-                        Stamp #{t.blockchain.blockNumber.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
-                        {t.passengers} pax · Seats {t.seatNumbers.join(', ')}
-                      </div>
-                      <div className="text-sm font-semibold font-mono-code text-[var(--text-primary)]">
-                        {formatMoney(t.totalFarePhp, currency)}
-                      </div>
-                    </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT (7 cols): Pass Stack */}
+              <div className="lg:col-span-7 space-y-2.5">
+                {filteredTickets.map((t) => {
+                  const isSelected = activeTicket?.id === t.id;
+                  return (
                     <button
+                      key={t.id}
                       type="button"
                       onClick={() => {
-                        setSelectedTicket(t);
+                        setSelectedTicketId(t.id);
                         setVerificationResult(null);
                       }}
-                      className="larga-btn-primary px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      className={`w-full text-left rounded-3xl p-4 sm:p-5 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[1.5px] ${
+                        isSelected
+                          ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] shadow-[3px_4px_0px_var(--border-strong)]'
+                          : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+                      }`}
                     >
-                      <QrCode className="w-3.5 h-3.5" />
-                      QR &amp; Verify
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <span
+                          className={`w-11 h-11 rounded-2xl border-[1.5px] flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-hairline)]'
+                          }`}
+                        >
+                          <ModeIcon mode={t.mode} className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono-code text-base font-bold text-[var(--text-primary)]">
+                              {shortCode(t.originId, t.originName)}
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                            <span className="font-mono-code text-base font-bold text-[var(--text-primary)]">
+                              {shortCode(t.destinationId, t.destinationName)}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${STATUS_BADGE[t.status]}`}
+                            >
+                              {t.status}
+                            </span>
+                          </div>
+                          <div className="text-xs font-semibold text-[var(--text-secondary)] truncate mt-0.5">
+                            {t.originName} to {t.destinationName} · {t.operator}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)] flex items-center gap-2 mt-1">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" /> {formatShortDate(t.departureDate)} ·{' '}
+                              {t.departureTime}
+                            </span>
+                            <span>·</span>
+                            <span className="font-mono-code">{t.ticketCode}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--border-hairline)]">
+                        <div className="font-mono-code text-base font-bold text-[var(--text-primary)]">
+                          {formatMoney(t.totalFarePhp, currency)}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          Seat {t.seatNumbers.join(', ')}
+                        </div>
+                      </div>
                     </button>
+                  );
+                })}
+              </div>
+
+              {/* RIGHT (5 cols): Live Sticky Physical QR Boarding Pass */}
+              {activeTicket && (
+                <div className="lg:col-span-5 lg:sticky lg:top-20 larga-surface rounded-3xl overflow-hidden">
+                  {/* Inverted Header Strip */}
+                  <div className="bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] px-5 py-4 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-mono-code uppercase tracking-widest opacity-75">
+                        Digital Boarding Pass
+                      </div>
+                      <div className="text-sm font-bold truncate mt-0.5">
+                        {activeTicket.operator}
+                      </div>
+                    </div>
+                    <span className="font-mono-code text-xs font-bold px-2.5 py-1 rounded-full border border-current/30 shrink-0">
+                      {activeTicket.ticketCode}
+                    </span>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    {/* Big Route Codes */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="font-mono-code text-3xl font-bold text-[var(--text-primary)]">
+                          {shortCode(activeTicket.originId, activeTicket.originName)}
+                        </div>
+                        <div className="text-xs text-[var(--text-secondary)]">
+                          {activeTicket.originName}
+                        </div>
+                      </div>
+                      <span className="w-8 h-8 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] flex items-center justify-center shrink-0">
+                        <ModeIcon mode={activeTicket.mode} className="w-4 h-4" />
+                      </span>
+                      <div className="text-right">
+                        <div className="font-mono-code text-3xl font-bold text-[var(--text-primary)]">
+                          {shortCode(activeTicket.destinationId, activeTicket.destinationName)}
+                        </div>
+                        <div className="text-xs text-[var(--text-secondary)]">
+                          {activeTicket.destinationName}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Perforated Divider */}
+                    <div className="border-t-2 border-dashed border-[var(--border-strong)]" />
+
+                    {/* Live Scannable QR Code */}
+                    <div className="flex flex-col items-center justify-center py-2">
+                      <div className="p-3.5 rounded-2xl bg-white border-2 border-[var(--border-strong)]">
+                        <QRCodeSVG
+                          value={buildTicketQrPayload({
+                            ticketCode: activeTicket.ticketCode,
+                            origin: activeTicket.originName,
+                            destination: activeTicket.destinationName,
+                            date: activeTicket.departureDate,
+                            time: activeTicket.departureTime,
+                            txHash: activeTicket.blockchain.txHash,
+                          })}
+                          size={148}
+                          level="M"
+                        />
+                      </div>
+                      <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[var(--text-primary)]" />
+                        {activeTicket.blockchain.status === 'verified'
+                          ? 'Verified Digital Stamp'
+                          : 'Pending Stamp Confirmation'}
+                      </div>
+                    </div>
+
+                    {/* Compact Pass Metadata */}
+                    <div className="grid grid-cols-3 gap-2 text-xs larga-elevated rounded-2xl p-3">
+                      <div>
+                        <div className="text-[10px] uppercase text-[var(--text-muted)]">Date</div>
+                        <div className="font-bold mt-0.5">
+                          {formatShortDate(activeTicket.departureDate)}
+                        </div>
+                        <div className="font-mono-code text-[11px] text-[var(--text-secondary)]">
+                          {activeTicket.departureTime}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase text-[var(--text-muted)]">Seat</div>
+                        <div className="font-mono-code font-bold mt-0.5">
+                          {activeTicket.seatNumbers.join(', ')}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-secondary)]">
+                          {activeTicket.passengers} pax
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] uppercase text-[var(--text-muted)]">Fare</div>
+                        <div className="font-mono-code text-sm font-bold mt-0.5">
+                          {formatMoney(activeTicket.totalFarePhp, currency)}
+                        </div>
+                        <div className="text-[10px] uppercase font-bold text-[var(--text-muted)]">
+                          {activeTicket.status}
+                        </div>
+                      </div>
+                    </div>
+
+                    {verificationResult && (
+                      <div className="p-3 rounded-xl larga-elevated text-xs flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{verificationResult}</span>
+                      </div>
+                    )}
+
+                    {/* Lifecycle Actions */}
+                    <div className="space-y-2.5">
+                      {activeTicket.status === 'confirmed' && (
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-elevated)] text-xs">
+                          <span className="font-medium text-[var(--text-secondary)]">
+                            Auto-log to My Trips on boarding
+                          </span>
+                          <ToggleSwitch
+                            checked={alsoLogJourney}
+                            onChange={setAlsoLogJourney}
+                            label="Auto-log to My Trips on boarding"
+                          />
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {activeTicket.status === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={() => confirmPendingTicket(activeTicket.id)}
+                            className="larga-btn-primary flex-1 py-2.5 rounded-full text-xs font-bold cursor-pointer"
+                          >
+                            Confirm Ticket
+                          </button>
+                        )}
+                        {activeTicket.status === 'confirmed' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                validateAndBoardTicket(activeTicket.id, alsoLogJourney)
+                              }
+                              className="larga-btn-primary flex-1 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Validate &amp; Board
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => requestRefundTicket(activeTicket.id)}
+                              className="larga-btn-secondary px-3.5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Refund
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleVerifyProof(activeTicket)}
+                          className="larga-btn-secondary px-3.5 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer flex-1"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Verify Stamp
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Collapsible Technical Stamp Details */}
+                    <details className="rounded-xl bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs">
+                      <summary className="cursor-pointer font-bold text-[var(--text-secondary)]">
+                        View technical blockchain details
+                      </summary>
+                      <div className="mt-2.5 pt-2 border-t border-[var(--border-hairline)] space-y-1 font-mono-code text-[11px] text-[var(--text-secondary)]">
+                        <div className="flex justify-between gap-2">
+                          <span>Receipt ID</span>
+                          <span className="truncate">{activeTicket.blockchain.txHash}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Stamp #</span>
+                          <span>#{activeTicket.blockchain.blockNumber.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Owner</span>
+                          <span>{activeTicket.ownerName}</span>
+                        </div>
+                      </div>
+                    </details>
                   </div>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>
       )}
 
-      {/* TAB 2: BROWSE & BOOK */}
+      {/* TAB 2: BROWSE & BOOK ROUTES */}
       {activeTab === 'book' && (
         <div className="space-y-4">
-          <div className="larga-surface rounded-xl p-3.5 flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div className="relative sm:col-span-8">
+              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={routeSearch}
                 onChange={(e) => setRouteSearch(e.target.value)}
-                placeholder="Search origin, destination, operator, or terminal..."
-                className="larga-input w-full pl-9 pr-3 py-2 rounded-lg text-xs"
+                placeholder="Search origin, destination, carrier, or terminal..."
+                className="larga-input w-full pl-10 pr-3 py-2.5 rounded-xl text-xs font-semibold"
               />
             </div>
-            <select
-              value={routeMode}
-              onChange={(e) => setRouteMode(e.target.value as 'all' | TransportMode)}
-              className="larga-input px-3 py-2 rounded-lg text-xs"
-            >
-              <option value="all">All Modes</option>
-              {ALL_TRANSPORT_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {TRANSPORT_MODE_META[m].label}
-                </option>
-              ))}
-            </select>
+            <div className="sm:col-span-4">
+              <LargaSelect
+                value={routeMode}
+                onChange={(v) => setRouteMode(v as 'all' | TransportMode)}
+                options={[
+                  { value: 'all', label: 'All Transport Modes' },
+                  ...ALL_TRANSPORT_MODES.map((m) => ({
+                    value: m,
+                    label: TRANSPORT_MODE_META[m].label,
+                    icon: <ModeIcon mode={m} className="w-3.5 h-3.5" />,
+                  })),
+                ]}
+              />
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredRoutes.map((route) => (
               <div
                 key={route.id}
-                className="larga-surface rounded-xl p-4 flex flex-col justify-between gap-3"
+                className="larga-surface rounded-3xl p-5 flex flex-col justify-between gap-4"
               >
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-sm font-semibold text-[var(--text-primary)]">
-                        {route.originName} → {route.destinationName}
+                      <div className="text-base font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                        <span>{route.originName}</span>
+                        <ArrowRight className="w-4 h-4 text-[var(--text-muted)]" />
+                        <span>{route.destinationName}</span>
                       </div>
-                      <div className="text-xs text-[var(--text-secondary)]">
+                      <div className="text-xs text-[var(--text-secondary)] mt-0.5">
                         {route.operator}
                       </div>
                     </div>
-                    <ModeBadge mode={route.mode} />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--bg-elevated)] border border-[var(--border-hairline)] shrink-0">
+                      <ModeIcon mode={route.mode} className="w-3 h-3" />
+                      {TRANSPORT_MODE_META[route.mode].shortLabel}
+                    </span>
                   </div>
+
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Terminal: {route.terminalName} · {route.durationText} · {formatDistance(route.distanceKm)}
+                    {route.terminalName} · {route.durationText} · {formatDistance(route.distanceKm)}
                   </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
+
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1">
                     {route.scheduleTimes.map((time) => (
-                      <span
+                      <button
                         key={time}
-                        className="font-mono-code text-[11px] px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]"
+                        type="button"
+                        onClick={() => openBookModal(route, time)}
+                        className="font-mono-code text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer transition-colors"
                       >
                         {time}
-                      </span>
+                      </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between">
+                <div className="pt-3.5 border-t border-[var(--border-hairline)] flex items-center justify-between">
                   <div>
-                    <div className="text-base font-semibold font-mono-code text-[var(--text-primary)]">
+                    <div className="font-mono-code text-lg font-bold text-[var(--text-primary)]">
                       {formatMoney(route.farePhp, currency)}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">
-                      {route.seatsAvailable} seats available
+                      {route.seatsAvailable} seats left
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => openBookModal(route)}
-                    className="larga-btn-primary px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                    className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
                   >
-                    Select &amp; Book
+                    Book Pass
                   </button>
                 </div>
               </div>
@@ -357,49 +598,51 @@ export const TicketsPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: SIMULATED TRANSACTION LEDGER */}
+      {/* TAB 3: RECEIPT HISTORY LEDGER */}
       {activeTab === 'ledger' && (
-        <div className="larga-surface rounded-xl overflow-x-auto">
+        <div className="larga-surface rounded-3xl overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[var(--border-hairline)] text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+            <thead className="border-b-[1.5px] border-[var(--border-hairline)] text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
               <tr>
-                <th className="py-3 px-4">Ticket Code</th>
-                <th className="py-3 px-4">Route</th>
-                <th className="py-3 px-4">Simulated Tx Hash</th>
-                <th className="py-3 px-4">Block</th>
-                <th className="py-3 px-4">Status / Refund</th>
-                <th className="py-3 px-4 text-right">Amount</th>
+                <th className="py-3.5 px-4">Ticket #</th>
+                <th className="py-3.5 px-4">Route</th>
+                <th className="py-3.5 px-4">Digital Receipt ID</th>
+                <th className="py-3.5 px-4">Stamp #</th>
+                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4 text-right">Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
               {state.tickets.map((t) => (
-                <tr key={t.id} className="hover:bg-[var(--bg-hover)]/40">
-                  <td className="py-3 px-4 font-mono-code font-semibold">{t.ticketCode}</td>
+                <tr
+                  key={t.id}
+                  onClick={() => {
+                    setSelectedTicketId(t.id);
+                    setActiveTab('wallet');
+                  }}
+                  className="hover:bg-[var(--bg-elevated)]/60 cursor-pointer"
+                >
+                  <td className="py-3 px-4 font-mono-code font-bold">{t.ticketCode}</td>
                   <td className="py-3 px-4">
-                    <div className="font-medium text-[var(--text-primary)]">
+                    <div className="font-bold text-[var(--text-primary)]">
                       {t.originName} → {t.destinationName}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">{t.operator}</div>
                   </td>
                   <td className="py-3 px-4 font-mono-code text-[11px] text-[var(--text-secondary)]">
-                    {t.blockchain.txHash.slice(0, 18)}...
+                    {t.blockchain.txHash.slice(0, 16)}...
                   </td>
                   <td className="py-3 px-4 font-mono-code text-[var(--text-secondary)]">
                     #{t.blockchain.blockNumber.toLocaleString()}
                   </td>
                   <td className="py-3 px-4">
                     <span
-                      className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${STATUS_STYLES[t.status]}`}
+                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${STATUS_BADGE[t.status]}`}
                     >
                       {t.status}
                     </span>
-                    {t.refundStatus !== 'none' && (
-                      <span className="ml-1.5 text-[10px] text-[var(--text-muted)]">
-                        (refund {t.refundStatus})
-                      </span>
-                    )}
                   </td>
-                  <td className="py-3 px-4 text-right font-mono-code font-semibold">
+                  <td className="py-3 px-4 text-right font-mono-code font-bold">
                     {formatMoney(t.totalFarePhp, currency)}
                   </td>
                 </tr>
@@ -409,11 +652,11 @@ export const TicketsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Booking Modal */}
+      {/* Branded Booking Modal */}
       <Modal
         open={Boolean(bookingRoute)}
         onClose={() => setBookingRoute(null)}
-        title="Simulate Ticket Purchase"
+        title="Book Digital Pass"
         subtitle={
           bookingRoute
             ? `${bookingRoute.originName} → ${bookingRoute.destinationName} · ${bookingRoute.operator}`
@@ -424,35 +667,32 @@ export const TicketsPage: React.FC = () => {
           <form onSubmit={handleConfirmBooking} className="space-y-4 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
-                  Departure Date
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                  Date
                 </label>
                 <input
                   type="date"
                   value={bookDate}
                   onChange={(e) => setBookDate(e.target.value)}
-                  className="larga-input w-full px-3 py-2 rounded-lg"
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code text-xs"
                   required
                 />
               </div>
               <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
                   Schedule
                 </label>
-                <select
+                <LargaSelect
                   value={bookTime}
-                  onChange={(e) => setBookTime(e.target.value)}
-                  className="larga-input w-full px-3 py-2 rounded-lg"
-                >
-                  {bookingRoute.scheduleTimes.map((tm) => (
-                    <option key={tm} value={tm}>
-                      {tm}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setBookTime}
+                  options={bookingRoute.scheduleTimes.map((tm) => ({
+                    value: tm,
+                    label: tm,
+                  }))}
+                />
               </div>
               <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
                   Passengers
                 </label>
                 <input
@@ -461,28 +701,24 @@ export const TicketsPage: React.FC = () => {
                   max={6}
                   value={bookPassengers}
                   onChange={(e) => setBookPassengers(Math.max(1, Number(e.target.value) || 1))}
-                  className="larga-input w-full px-3 py-2 rounded-lg"
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code font-bold text-xs"
                 />
               </div>
             </div>
 
-            <div className="larga-elevated rounded-xl p-3.5 space-y-1.5">
+            <div className="larga-elevated rounded-2xl p-4 space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-[var(--text-secondary)]">Unit Fare</span>
-                <span className="font-mono-code">
+                <span className="font-mono-code font-bold">
                   {formatMoney(bookingRoute.farePhp, currency)}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--text-secondary)]">Passengers</span>
-                <span className="font-mono-code">× {bookPassengers}</span>
+                <span className="font-mono-code font-bold">× {bookPassengers}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">Simulated Chain Mint Fee</span>
-                <span className="font-mono-code text-emerald-500">₱0.00 (Prototype)</span>
-              </div>
-              <div className="pt-2 border-t border-[var(--border-hairline)] flex justify-between text-sm font-semibold">
-                <span>Total Simulated Fare</span>
+              <div className="pt-2 border-t border-[var(--border-hairline)] flex justify-between text-sm font-bold">
+                <span>Total Fare</span>
                 <span className="font-mono-code">
                   {formatMoney(bookingRoute.farePhp * bookPassengers, currency)}
                 </span>
@@ -493,192 +729,19 @@ export const TicketsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setBookingRoute(null)}
-                className="larga-btn-secondary px-4 py-2 rounded-lg font-medium cursor-pointer"
+                className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="larga-btn-primary px-4 py-2 rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="larga-btn-primary px-5 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                Issue Simulated QR Ticket
+                Issue Verified Pass
               </button>
             </div>
           </form>
-        )}
-      </Modal>
-
-      {/* Ticket QR & Simulated Blockchain Verification Modal */}
-      <Modal
-        open={Boolean(liveSelectedTicket)}
-        onClose={() => setSelectedTicket(null)}
-        title={liveSelectedTicket ? `Digital Ticket · ${liveSelectedTicket.ticketCode}` : ''}
-        subtitle={
-          liveSelectedTicket
-            ? `${liveSelectedTicket.originName} → ${liveSelectedTicket.destinationName}`
-            : ''
-        }
-        maxWidthClass="max-w-xl"
-      >
-        {liveSelectedTicket && (
-          <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 items-center">
-              <div className="sm:col-span-2 flex flex-col items-center justify-center p-4 rounded-xl bg-white border border-[var(--border-hairline)]">
-                <QRCodeSVG
-                  value={buildTicketQrPayload({
-                    ticketCode: liveSelectedTicket.ticketCode,
-                    origin: liveSelectedTicket.originName,
-                    destination: liveSelectedTicket.destinationName,
-                    date: liveSelectedTicket.departureDate,
-                    time: liveSelectedTicket.departureTime,
-                    txHash: liveSelectedTicket.blockchain.txHash,
-                  })}
-                  size={140}
-                  level="M"
-                />
-                <div className="mt-2 font-mono-code text-[10px] text-neutral-700">
-                  {liveSelectedTicket.ticketCode}
-                </div>
-              </div>
-
-              <div className="sm:col-span-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--text-secondary)]">Status</span>
-                  <span
-                    className={`text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full ${STATUS_STYLES[liveSelectedTicket.status]}`}
-                  >
-                    {liveSelectedTicket.status}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--text-secondary)]">Operator</span>
-                  <span className="font-medium text-right">{liveSelectedTicket.operator}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--text-secondary)]">Departure</span>
-                  <span className="font-mono-code">
-                    {formatShortDate(liveSelectedTicket.departureDate)} ·{' '}
-                    {liveSelectedTicket.departureTime}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--text-secondary)]">Seats</span>
-                  <span className="font-mono-code">
-                    {liveSelectedTicket.seatNumbers.join(', ')} ({liveSelectedTicket.passengers} pax)
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--text-secondary)]">Total Fare</span>
-                  <span className="font-mono-code font-semibold text-sm">
-                    {formatMoney(liveSelectedTicket.totalFarePhp, currency)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Beginner-Friendly Tamper-Proof Stamp + Expandable Technical Details */}
-            <details className="larga-elevated rounded-xl p-3.5 text-xs">
-              <summary className="cursor-pointer font-bold text-[var(--text-primary)] flex items-center justify-between list-none">
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" />
-                  Tamper-Proof Digital Stamp (Verified)
-                </span>
-                <span className="text-[11px] font-normal underline text-[var(--text-secondary)]">
-                  View technical blockchain details
-                </span>
-              </summary>
-              <div className="mt-3 pt-2.5 border-t border-[var(--border-hairline)] space-y-1.5 font-mono-code text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--text-secondary)]">Verification Network</span>
-                  <span>{liveSelectedTicket.blockchain.network}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[var(--text-secondary)]">Digital Receipt ID</span>
-                  <span className="truncate">{liveSelectedTicket.blockchain.txHash}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[var(--text-secondary)]">Stamp # / Record</span>
-                  <span>
-                    {liveSelectedTicket.blockchain.tokenId} · #
-                    {liveSelectedTicket.blockchain.blockNumber.toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[var(--text-secondary)]">Owner Pass ID</span>
-                  <span className="truncate">
-                    {liveSelectedTicket.ownerName} ({liveSelectedTicket.ownerAddress.slice(0, 10)}...)
-                  </span>
-                </div>
-              </div>
-            </details>
-
-            {verificationResult && (
-              <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{verificationResult}</span>
-              </div>
-            )}
-
-            {/* Interactive Lifecycle Actions */}
-            <div className="space-y-2.5 pt-2 border-t border-[var(--border-hairline)]">
-              {liveSelectedTicket.status === 'confirmed' && (
-                <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={alsoLogJourney}
-                    onChange={(e) => setAlsoLogJourney(e.target.checked)}
-                  />
-                  Automatically create a linked journey record on boarding (no duplicate fare)
-                </label>
-              )}
-
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => handleVerifyProof(liveSelectedTicket)}
-                  className="larga-btn-secondary px-3 py-2 rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Verify Simulated Proof
-                </button>
-
-                <div className="flex items-center gap-2 flex-wrap">
-                  {liveSelectedTicket.status === 'pending' && (
-                    <button
-                      type="button"
-                      onClick={() => confirmPendingTicket(liveSelectedTicket.id)}
-                      className="larga-btn-primary px-3.5 py-2 rounded-lg font-medium cursor-pointer"
-                    >
-                      Confirm Ticket
-                    </button>
-                  )}
-                  {liveSelectedTicket.status === 'confirmed' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => requestRefundTicket(liveSelectedTicket.id)}
-                        className="larga-btn-secondary px-3 py-2 rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Refund
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          validateAndBoardTicket(liveSelectedTicket.id, alsoLogJourney)
-                        }
-                        className="larga-btn-primary px-3.5 py-2 rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Simulate Validate &amp; Board
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
         )}
       </Modal>
     </div>
