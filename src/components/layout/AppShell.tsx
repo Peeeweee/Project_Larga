@@ -105,13 +105,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const renderSidebarContent = (includeHeaderItemsForMobile: boolean) => (
     <div className="flex flex-col h-full">
       {/* Brand header */}
-      <div className="h-15 px-5 flex items-center justify-between border-b border-[var(--border-hairline)]">
+      <div className="h-15 px-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)]">
         <button
           type="button"
           onClick={() => handleSelectPage('scan')}
-          className="flex items-center text-left cursor-pointer"
+          className="flex-1 flex items-center text-left cursor-pointer"
         >
-          <LargaLogo size="sm" animated />
+          <LargaLogo size="sidebar" />
         </button>
         <button
           type="button"
