@@ -24,7 +24,7 @@ import {
   formatShortDate,
   TRANSPORT_MODE_META,
 } from '../utils/format';
-import { ModeIcon } from '../components/ui/Primitives';
+import { ConfirmDialog, ModeIcon } from '../components/ui/Primitives';
 
 interface RejectedScanState {
   reason: string;
@@ -43,6 +43,7 @@ export const ScanTicketPage: React.FC = () => {
   const [scanStatus, setScanStatus] = useState('Reading ticket...');
   const [scanProgress, setScanProgress] = useState(0);
   const [rejected, setRejected] = useState<RejectedScanState | null>(null);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [draft, setDraft] = useState<ScannedTicketDraft | null>(null);
   const [confirmVisited, setConfirmVisited] = useState(true);
   const [dragOver, setDragOver] = useState(false);
@@ -108,6 +109,11 @@ export const ScanTicketPage: React.FC = () => {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!draft) return;
+    setConfirmSaveOpen(true);
+  };
+
+  const executeSaveScannedTicket = () => {
     if (!draft) return;
     const origin = state.destinations.find((d) => d.id === draft.originId);
     const dest = state.destinations.find((d) => d.id === draft.destinationId);
@@ -701,6 +707,34 @@ export const ScanTicketPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Branded Confirmation Notifier for Saving Scanned Ticket to Chain */}
+      <ConfirmDialog
+        open={confirmSaveOpen && Boolean(draft)}
+        onClose={() => setConfirmSaveOpen(false)}
+        onConfirm={executeSaveScannedTicket}
+        actionType="transaction"
+        badge="SCAN · SHA-256 BLOCK"
+        title="Save & stamp scanned ticket?"
+        description="This will save your scanned ticket to My Trips & Tickets and seal a verified TICKET_SCANNED block onto your Tamper-Proof Travel Chain."
+        confirmLabel="Yes, Save & Stamp"
+        details={
+          draft
+            ? [
+                {
+                  label: 'Route',
+                  value: `${draft.originName} → ${draft.destinationName}`,
+                },
+                { label: 'Operator', value: draft.operator || 'Transit Operator' },
+                { label: 'Ticket #', value: draft.ticketCode || 'SCANNED' },
+                {
+                  label: 'Fare',
+                  value: formatMoney(Number(draft.farePhp) || 0, currency),
+                },
+              ]
+            : undefined
+        }
+      />
     </div>
   );
 };

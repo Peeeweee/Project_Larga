@@ -16,6 +16,7 @@ import {
 import { useLarga } from '../context/LargaContext';
 import type { AvailableRoute, Ticket, TicketStatus, TransportMode } from '../types/larga';
 import {
+  ConfirmDialog,
   EmptyState,
   LargaSelect,
   Modal,
@@ -99,6 +100,14 @@ export const TicketsPage: React.FC = () => {
   const [bookTime, setBookTime] = useState('');
   const [bookPassengers, setBookPassengers] = useState(1);
 
+  const [pendingTicketAction, setPendingTicketAction] = useState<
+    | { type: 'refund'; ticket: Ticket }
+    | { type: 'board'; ticket: Ticket }
+    | { type: 'confirm'; ticket: Ticket }
+    | { type: 'book'; route: AvailableRoute }
+    | null
+  >(null);
+
   const currency = state.settings.currency;
 
   const filteredTickets = useMemo(() => {
@@ -144,8 +153,12 @@ export const TicketsPage: React.FC = () => {
   const handleConfirmBooking = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingRoute) return;
+    setPendingTicketAction({ type: 'book', route: bookingRoute });
+  };
+
+  const executeConfirmedBooking = (route: AvailableRoute) => {
     const issued = purchaseTicket({
-      routeId: bookingRoute.id,
+      routeId: route.id,
       departureDate: bookDate,
       departureTime: bookTime,
       passengers: bookPassengers,
@@ -436,7 +449,9 @@ export const TicketsPage: React.FC = () => {
                         {activeTicket.status === 'pending' && (
                           <button
                             type="button"
-                            onClick={() => confirmPendingTicket(activeTicket.id)}
+                            onClick={() =>
+                              setPendingTicketAction({ type: 'confirm', ticket: activeTicket })
+                            }
                             className="larga-btn-primary flex-1 py-2.5 rounded-full text-xs font-bold cursor-pointer"
                           >
                             Confirm Ticket
@@ -447,7 +462,7 @@ export const TicketsPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() =>
-                                validateAndBoardTicket(activeTicket.id, alsoLogJourney)
+                                setPendingTicketAction({ type: 'board', ticket: activeTicket })
                               }
                               className="larga-btn-primary flex-1 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                             >
@@ -456,7 +471,9 @@ export const TicketsPage: React.FC = () => {
                             </button>
                             <button
                               type="button"
-                              onClick={() => requestRefundTicket(activeTicket.id)}
+                              onClick={() =>
+                                setPendingTicketAction({ type: 'refund', ticket: activeTicket })
+                              }
                               className="larga-btn-secondary px-3.5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
@@ -744,6 +761,91 @@ export const TicketsPage: React.FC = () => {
           </form>
         )}
       </Modal>
+
+      {/* Branded Confirmation Notifier for Ticket Transactions (Refund, Board, Confirm, Book) */}
+      <ConfirmDialog
+        open={Boolean(pendingTicketAction)}
+        onClose={() => setPendingTicketAction(null)}
+        onConfirm={() => {
+          if (!pendingTicketAction) return;
+          if (pendingTicketAction.type === 'refund') {
+            requestRefundTicket(pendingTicketAction.ticket.id);
+          } else if (pendingTicketAction.type === 'board') {
+            validateAndBoardTicket(pendingTicketAction.ticket.id, alsoLogJourney);
+          } else if (pendingTicketAction.type === 'confirm') {
+            confirmPendingTicket(pendingTicketAction.ticket.id);
+          } else if (pendingTicketAction.type === 'book') {
+            executeConfirmedBooking(pendingTicketAction.route);
+          }
+        }}
+        actionType={
+          pendingTicketAction?.type === 'refund' ? 'refund' : 'transaction'
+        }
+        badge={
+          pendingTicketAction?.type === 'refund'
+            ? 'REFUND · SHA-256 BLOCK'
+            : pendingTicketAction?.type === 'board'
+              ? 'BOARDING · SHA-256 BLOCK'
+              : pendingTicketAction?.type === 'book'
+                ? 'ISSUE PASS · SHA-256 BLOCK'
+                : 'CONFIRM TICKET'
+        }
+        title={
+          pendingTicketAction?.type === 'refund'
+            ? 'Refund this ticket?'
+            : pendingTicketAction?.type === 'board'
+              ? 'Validate & board now?'
+              : pendingTicketAction?.type === 'book'
+                ? 'Issue verified digital pass?'
+                : 'Confirm pending ticket?'
+        }
+        description={
+          pendingTicketAction?.type === 'refund'
+            ? 'Refunding will permanently void this QR boarding pass and append a tamper-proof TICKET_REFUNDED block to your Travel Chain.'
+            : pendingTicketAction?.type === 'board'
+              ? `This will mark your pass as boarded, record a TICKET_BOARDED block on your Travel Chain${alsoLogJourney ? ', and log the trip to My Trips' : ''}.`
+              : pendingTicketAction?.type === 'book'
+                ? 'This will issue a scannable digital boarding pass and stamp a verified TICKET_ISSUED block onto your Tamper-Proof Travel Chain.'
+                : 'Confirming activates this digital pass for QR boarding.'
+        }
+        confirmLabel={
+          pendingTicketAction?.type === 'refund'
+            ? 'Yes, Refund Ticket'
+            : pendingTicketAction?.type === 'board'
+              ? 'Yes, Board Now'
+              : pendingTicketAction?.type === 'book'
+                ? 'Issue & Stamp Pass'
+                : 'Confirm Ticket'
+        }
+        details={
+          pendingTicketAction?.type === 'book'
+            ? [
+                {
+                  label: 'Route',
+                  value: `${pendingTicketAction.route.originName} → ${pendingTicketAction.route.destinationName}`,
+                },
+                { label: 'Operator', value: pendingTicketAction.route.operator },
+                { label: 'Departure', value: `${formatShortDate(bookDate)} · ${bookTime}` },
+                {
+                  label: 'Total Fare',
+                  value: `${formatMoney(pendingTicketAction.route.farePhp * bookPassengers, currency)} (×${bookPassengers})`,
+                },
+              ]
+            : pendingTicketAction
+              ? [
+                  { label: 'Ticket #', value: pendingTicketAction.ticket.ticketCode },
+                  {
+                    label: 'Route',
+                    value: `${pendingTicketAction.ticket.originName} → ${pendingTicketAction.ticket.destinationName}`,
+                  },
+                  {
+                    label: 'Fare',
+                    value: formatMoney(pendingTicketAction.ticket.totalFarePhp, currency),
+                  },
+                ]
+              : undefined
+        }
+      />
     </div>
   );
 };
