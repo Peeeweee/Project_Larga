@@ -66,21 +66,24 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     };
   }, []);
 
-  // Update tile layer on theme change
+  // Update tile layer on theme change (100% free OpenStreetMap + B&W CSS filter)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    const url =
-      theme === 'dark'
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-    tileLayerRef.current = L.tileLayer(url, {
+    tileLayerRef.current = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18,
-      subdomains: 'abcd',
     }).addTo(map);
+
+    const tilePane = map.getPane('tilePane');
+    if (tilePane) {
+      tilePane.style.filter =
+        theme === 'dark'
+          ? 'grayscale(100%) invert(92%) contrast(1.06) brightness(0.92)'
+          : 'grayscale(100%) contrast(1.04) brightness(1.02)';
+    }
   }, [theme]);
 
   // Apply zoom preset when changed
