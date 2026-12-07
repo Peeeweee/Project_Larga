@@ -215,6 +215,34 @@ body,
   box-shadow: none;
 }
 
+/* Global bold ink-lift & sheen across interactive buttons & nav pills on ALL pages
+   (safely excludes Leaflet map controls and disabled buttons) */
+main button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary):not([class*="leaflet"]),
+aside button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary),
+header button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary) {
+  position: relative;
+  overflow: hidden;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+main button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary):not([class*="leaflet"]):hover,
+aside button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary):hover,
+header button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary):hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 3.5px 4px 0px var(--border-strong);
+}
+
+main button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary):not([class*="leaflet"]):active,
+aside button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary):active,
+header button:not(:disabled):not(.larga-btn-primary):not(.larga-btn-secondary):active {
+  transform: translate(0.5px, 0.5px);
+  box-shadow: none;
+}
+
 /* Leaflet overrides */
 .leaflet-container {
   background: var(--bg-elevated) !important;
