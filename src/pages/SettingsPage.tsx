@@ -16,6 +16,8 @@ import {
   Check,
   Download,
   Upload,
+  Camera,
+  X,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode, LanguageCode } from '../types/larga';
@@ -24,6 +26,8 @@ import {
   LargaSelect,
   ToggleSwitch,
 } from '../components/ui/Primitives';
+import { compressAvatarFile, type LargaAccount } from '../utils/accounts';
+import { AccountSwitchOverlay } from '../components/intro/AccountSwitchOverlay';
 
 type SettingsSection = 'account' | 'general' | 'privacy' | 'notifications' | 'pass';
 
@@ -67,6 +71,7 @@ export const SettingsPage: React.FC = () => {
     currentAccount,
     setTheme,
     updateSettings,
+    updateProfile,
     toggleWalletConnection,
     resetDemoData,
     switchAccount,
@@ -80,6 +85,24 @@ export const SettingsPage: React.FC = () => {
   } = useLarga();
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [bioDraft, setBioDraft] = useState(state.profile.bio);
+  const [confirmSaveBioOpen, setConfirmSaveBioOpen] = useState(false);
+  const [pendingSwitchAcct, setPendingSwitchAcct] = useState<LargaAccount | null>(null);
+  const [switchingOverlayAcct, setSwitchingOverlayAcct] = useState<LargaAccount | null>(null);
+
+  const handleSettingsAvatarUpload = async (file: File) => {
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      updateProfile({ avatarUrl: dataUrl });
+    } catch {
+      pushToast({
+        title: 'Could not load profile picture',
+        description: 'Please pick a valid JPG, PNG, or WebP image.',
+        variant: 'warning',
+      });
+    }
+  };
   const [pendingBackupImport, setPendingBackupImport] = useState<{
     raw: string;
     fileName: string;
@@ -233,8 +256,29 @@ export const SettingsPage: React.FC = () => {
               <div className="p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold text-xl shrink-0">
-                      {profile.avatarInitials}
+                    <div className="relative group">
+                      <div className="w-14 h-14 rounded-2xl bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold text-xl shrink-0 overflow-hidden">
+                        {profile.avatarUrl ? (
+                          <img
+                            src={profile.avatarUrl}
+                            alt={profile.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          profile.avatarInitials
+                        )}
+                      </div>
+                      <input
+                        ref={avatarFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleSettingsAvatarUpload(file);
+                          e.target.value = '';
+                        }}
+                      />
                     </div>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -247,6 +291,26 @@ export const SettingsPage: React.FC = () => {
                       </div>
                       <div className="text-xs text-[var(--text-secondary)]">
                         {currentAccount?.email} · {profile.username}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => avatarFileInputRef.current?.click()}
+                          className="larga-btn-secondary px-2.5 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Camera className="w-3 h-3" />
+                          {profile.avatarUrl ? 'Change Photo' : 'Add Photo'}
+                        </button>
+                        {profile.avatarUrl && (
+                          <button
+                            type="button"
+                            onClick={() => updateProfile({ avatarUrl: undefined })}
+                            className="larga-btn-secondary px-2 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                            Remove
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -283,7 +347,7 @@ export const SettingsPage: React.FC = () => {
                           <button
                             key={acct.id}
                             type="button"
-                            onClick={() => !isCurrent && switchAccount(acct.id)}
+                            onClick={() => !isCurrent && setPendingSwitchAcct(acct)}
                             className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                               isCurrent
                                 ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
@@ -303,6 +367,30 @@ export const SettingsPage: React.FC = () => {
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Bio Editor */}
+              <div className="p-6 space-y-3">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">Traveler Bio</div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Shown on your Digital Travel Passport and to connected friends.
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  value={bioDraft}
+                  onChange={(e) => setBioDraft(e.target.value)}
+                  placeholder="Write a short bio about your travels..."
+                  className="larga-input w-full px-3.5 py-2.5 rounded-xl text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setConfirmSaveBioOpen(true)}
+                  className="larga-btn-secondary px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+                >
+                  Save Bio
+                </button>
               </div>
 
               {/* Change Password */}
@@ -768,6 +856,54 @@ export const SettingsPage: React.FC = () => {
           { label: 'Account', value: profile.name },
           { label: 'Email', value: currentAccount?.email || profile.username },
         ]}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingSwitchAcct)}
+        onClose={() => setPendingSwitchAcct(null)}
+        onConfirm={() => {
+          if (!pendingSwitchAcct) return;
+          setSwitchingOverlayAcct(pendingSwitchAcct);
+        }}
+        actionType="transaction"
+        badge="SWITCH PASSPORT"
+        title={`Switch to ${pendingSwitchAcct?.name || 'account'}?`}
+        description="Your current trips and SHA-256 chain stay safely saved. Switching loads this traveler's isolated Travel Passport."
+        confirmLabel="Yes, Switch Passport"
+        details={
+          pendingSwitchAcct
+            ? [
+                { label: 'Traveler', value: pendingSwitchAcct.name },
+                { label: 'Handle', value: pendingSwitchAcct.username },
+                { label: 'Email', value: pendingSwitchAcct.email },
+              ]
+            : undefined
+        }
+      />
+
+      {switchingOverlayAcct && (
+        <AccountSwitchOverlay
+          targetName={switchingOverlayAcct.name}
+          targetHandle={switchingOverlayAcct.username}
+          targetAvatarUrl={switchingOverlayAcct.avatarUrl}
+          targetInitials={switchingOverlayAcct.avatarInitials}
+          onComplete={() => {
+            const id = switchingOverlayAcct.id;
+            setSwitchingOverlayAcct(null);
+            switchAccount(id);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={confirmSaveBioOpen}
+        onClose={() => setConfirmSaveBioOpen(false)}
+        onConfirm={() => updateProfile({ bio: bioDraft.trim() })}
+        actionType="edit"
+        badge="UPDATE BIO"
+        title="Save traveler bio?"
+        description="Update the biography displayed on your Travel Passport."
+        confirmLabel="Yes, Save Bio"
       />
 
       <ConfirmDialog

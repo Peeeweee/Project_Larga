@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ScanLine,
   LayoutDashboard,
@@ -30,6 +30,9 @@ import { useLarga } from '../../context/LargaContext';
 import { ConfirmDialog } from '../ui/Primitives';
 import { LargaLogo } from '../ui/LargaLogo';
 import { CommandSearch } from './CommandSearch';
+import { PageBackgroundOverlay } from './PageBackgroundOverlay';
+import { AccountSwitchOverlay } from '../intro/AccountSwitchOverlay';
+import type { LargaAccount } from '../../utils/accounts';
 
 const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'scan', label: 'Scan Ticket', icon: <ScanLine className="w-4 h-4" /> },
@@ -72,6 +75,37 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [notifOpen, setNotifOpen] = useState(false);
   const [confirmClearNotifsOpen, setConfirmClearNotifsOpen] = useState(false);
   const [commandSearchOpen, setCommandSearchOpen] = useState(false);
+  const [pendingSwitchAccount, setPendingSwitchAccount] = useState<LargaAccount | null>(null);
+  const [switchingAccountOverlay, setSwitchingAccountOverlay] = useState<LargaAccount | null>(null);
+
+  const notifRef = useRef<HTMLDivElement | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Close Notifications & Account Switcher when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!notifOpen && !accountMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (notifOpen && notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+      if (accountMenuOpen && accountMenuRef.current && !accountMenuRef.current.contains(target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [notifOpen, accountMenuOpen]);
 
   // Global Ctrl+K / Cmd+K shortcut for Command Search
   useEffect(() => {
@@ -195,7 +229,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </nav>
 
       {/* Interactive Account Switcher & Sign Out Footer */}
-      <div className="p-3 border-t border-[var(--border-hairline)] relative">
+      <div ref={accountMenuRef} className="p-3 border-t border-[var(--border-hairline)] relative">
         {accountMenuOpen && (
           <div className="absolute left-3 right-3 bottom-full mb-2 larga-surface rounded-2xl p-2 space-y-1.5 z-50">
             <div className="px-2 pt-1 pb-0.5 text-[10px] font-mono-code font-bold uppercase tracking-wider text-[var(--text-muted)]">
@@ -211,7 +245,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                     onClick={() => {
                       setAccountMenuOpen(false);
                       setMobileOpen(false);
-                      if (!isCurrent) switchAccount(acct.id);
+                      if (!isCurrent) setPendingSwitchAccount(acct);
                     }}
                     className={`w-full px-2 py-1.5 rounded-xl text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
                       isCurrent
@@ -274,8 +308,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           onClick={() => setAccountMenuOpen((v) => !v)}
           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[var(--bg-hover)] transition-colors cursor-pointer text-left"
         >
-          <div className="w-8 h-8 rounded-full bg-[var(--bg-elevated)] border-2 border-[var(--border-strong)] flex items-center justify-center text-xs font-extrabold text-[var(--text-primary)] shrink-0">
-            {state.profile.avatarInitials}
+          <div className="w-8 h-8 rounded-full bg-[var(--bg-elevated)] border-2 border-[var(--border-strong)] flex items-center justify-center text-xs font-extrabold text-[var(--text-primary)] shrink-0 overflow-hidden">
+            {state.profile.avatarUrl ? (
+              <img
+                src={state.profile.avatarUrl}
+                alt={state.profile.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              state.profile.avatarInitials
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-[var(--text-primary)] truncate">
@@ -321,9 +363,22 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             >
               <Menu className="w-4 h-4" />
             </button>
-            <span className="font-sketch text-xl font-bold text-[var(--text-primary)] truncate">
-              {currentNav.label}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] flex items-center justify-center text-[var(--text-primary)] shrink-0">
+                {currentNav.icon}
+              </span>
+              <span className="font-sketch text-xl font-bold text-[var(--text-primary)] truncate">
+                {currentNav.label}
+              </span>
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center gap-1 ml-1 opacity-35 text-[var(--text-primary)]"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                <span className="w-8 border-t-[1.5px] border-dashed border-current" />
+                <span className="w-1.5 h-1.5 rounded-full border border-current" />
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -379,7 +434,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </div>
 
             {/* Notification Center Bell + Inbox Popover */}
-            <div className="relative">
+            <div ref={notifRef} className="relative">
               <button
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
@@ -497,8 +552,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
         </header>
 
+        {/* Page-Specific Subtle Transit Background Watermark */}
+        <PageBackgroundOverlay page={activePage} />
+
         {/* Page Content */}
-        <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-[1260px] w-full mx-auto">
+        <main className="relative z-10 flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-[1260px] w-full mx-auto">
           {children}
         </main>
       </div>
@@ -545,6 +603,45 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         open={commandSearchOpen}
         onClose={() => setCommandSearchOpen(false)}
       />
+
+      {/* Branded Confirmation Notifier for Switch Account */}
+      <ConfirmDialog
+        open={Boolean(pendingSwitchAccount)}
+        onClose={() => setPendingSwitchAccount(null)}
+        onConfirm={() => {
+          if (!pendingSwitchAccount) return;
+          setSwitchingAccountOverlay(pendingSwitchAccount);
+        }}
+        actionType="transaction"
+        badge="SWITCH PASSPORT"
+        title={`Switch to ${pendingSwitchAccount?.name || 'account'}?`}
+        description="Your current trips and SHA-256 chain are safely saved. Switching loads this traveler's isolated Travel Passport and data."
+        confirmLabel="Yes, Switch Passport"
+        details={
+          pendingSwitchAccount
+            ? [
+                { label: 'Traveler', value: pendingSwitchAccount.name },
+                { label: 'Handle', value: pendingSwitchAccount.username },
+                { label: 'Email', value: pendingSwitchAccount.email },
+              ]
+            : undefined
+        }
+      />
+
+      {/* Scene-4-Style Passport Cover Account Switch Loading Transition */}
+      {switchingAccountOverlay && (
+        <AccountSwitchOverlay
+          targetName={switchingAccountOverlay.name}
+          targetHandle={switchingAccountOverlay.username}
+          targetAvatarUrl={switchingAccountOverlay.avatarUrl}
+          targetInitials={switchingAccountOverlay.avatarInitials}
+          onComplete={() => {
+            const targetId = switchingAccountOverlay.id;
+            setSwitchingAccountOverlay(null);
+            switchAccount(targetId);
+          }}
+        />
+      )}
 
       {/* Branded Confirmation Notifier for Clear Notifications */}
       <ConfirmDialog
