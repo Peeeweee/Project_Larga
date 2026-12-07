@@ -287,6 +287,18 @@ export interface LargaBlock {
   signature?: string;
 }
 
+export type NotificationCategory = 'ticket' | 'badge' | 'friend' | 'budget' | 'system';
+
+export interface LargaNotification {
+  id: string;
+  title: string;
+  description?: string;
+  category: NotificationCategory;
+  variant: 'success' | 'info' | 'warning' | 'error';
+  createdAt: string;
+  read: boolean;
+}
+
 export interface LargaState {
   profile: UserProfile;
   settings: AppSettings;
@@ -300,4 +312,5 @@ export interface LargaState {
   plannedTrips: PlannedTrip[];
   unlockedAchievementDates: Record<string, string>;
   ledgerBlocks?: LargaBlock[];
+  notifications?: LargaNotification[];
 }

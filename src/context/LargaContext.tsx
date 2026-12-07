@@ -8,7 +8,9 @@ import type {
   Journey,
   LargaBlock,
   LargaBlockEventType,
+  LargaNotification,
   LargaState,
+  NotificationCategory,
   PageId,
   PlannedTrip,
   SharedTrip,
@@ -180,6 +182,13 @@ interface LargaContextValue {
     newPassword: string
   ) => Promise<{ ok: boolean; error?: string }>;
   deleteCurrentAccount: () => void;
+
+  // Notifications & Backup Portability
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  clearAllNotifications: () => void;
+  exportAccountBackup: () => string;
+  importAccountBackup: (rawJson: string) => { ok: boolean; error?: string };
 }
 
 const LargaContext = createContext<LargaContextValue | null>(null);
@@ -213,12 +222,39 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [pendingOpenLogTrip, setPendingOpenLogTrip] = useState(false);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
+  const inferNotificationCategory = (
+    title: string,
+    description?: string
+  ): NotificationCategory => {
+    const text = `${title} ${description || ''}`.toLowerCase();
+    if (/ticket|boarding|refund|pass|transfer|scan/.test(text)) return 'ticket';
+    if (/badge|achievement|challenge|xp|level/.test(text)) return 'badge';
+    if (/friend|shared trip|request/.test(text)) return 'friend';
+    if (/budget|spend|fare|csv/.test(text)) return 'budget';
+    return 'system';
+  };
+
   const pushToast = useCallback((toast: Omit<ToastNotification, 'id'>) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4200);
+
+    const category = inferNotificationCategory(toast.title, toast.description);
+    const notif: LargaNotification = {
+      id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: toast.title,
+      description: toast.description,
+      category,
+      variant: toast.variant,
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      notifications: [notif, ...(prev.notifications || [])].slice(0, 40),
+    }));
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -288,6 +324,37 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       cancelled = true;
     };
   }, [state.ledgerBlocks, state.profile.walletAddress, state.tickets.length, state.journeys.length]);
+
+  // Seed starter notifications once if undefined
+  useEffect(() => {
+    if (state.notifications !== undefined) return;
+    const now = new Date().toISOString();
+    const starters: LargaNotification[] = [
+      {
+        id: 'ntf-seed-1',
+        title: 'Tamper-Proof Travel Chain Active',
+        description: 'Your tickets, visits, and badges are automatically sealed with SHA-256.',
+        category: 'system',
+        variant: 'success',
+        createdAt: now,
+        read: false,
+      },
+      ...(state.tickets.length > 0
+        ? [
+            {
+              id: 'ntf-seed-2',
+              title: `Boarding Pass ${state.tickets[0].ticketCode} Ready`,
+              description: `${state.tickets[0].originName} → ${state.tickets[0].destinationName}`,
+              category: 'ticket' as const,
+              variant: 'info' as const,
+              createdAt: now,
+              read: false,
+            },
+          ]
+        : []),
+    ];
+    setState((prev) => (prev.notifications !== undefined ? prev : { ...prev, notifications: starters }));
+  }, [state.notifications, state.tickets]);
 
   const recordChainEvent = useCallback(
     (eventType: LargaBlockEventType, summary: string, payload: string) => {
@@ -1566,6 +1633,70 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [currentAccount, pushToast]);
 
+  const markNotificationRead = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: (prev.notifications || []).map((n) =>
+        n.id === id ? { ...n, read: true } : n
+      ),
+    }));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      notifications: (prev.notifications || []).map((n) => ({ ...n, read: true })),
+    }));
+  }, []);
+
+  const clearAllNotifications = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      notifications: [],
+    }));
+  }, []);
+
+  const exportAccountBackup = useCallback((): string => {
+    const bundle = {
+      largaBackupVersion: 1,
+      exportedAt: new Date().toISOString(),
+      accountEmail: currentAccount?.email || '',
+      state,
+    };
+    return JSON.stringify(bundle, null, 2);
+  }, [currentAccount, state]);
+
+  const importAccountBackup = useCallback(
+    (rawJson: string): { ok: boolean; error?: string } => {
+      try {
+        const parsed = JSON.parse(rawJson);
+        const candidate: LargaState = parsed?.state ? parsed.state : parsed;
+        if (
+          !candidate ||
+          !candidate.profile ||
+          !Array.isArray(candidate.destinations) ||
+          !Array.isArray(candidate.journeys) ||
+          !Array.isArray(candidate.tickets)
+        ) {
+          return {
+            ok: false,
+            error: 'Invalid Larga backup file. Missing required profile, destinations, journeys, or tickets.',
+          };
+        }
+        setState(candidate);
+        pushToast({
+          title: 'Full Larga backup restored',
+          description: `${candidate.journeys.length} trips, ${candidate.tickets.length} tickets, and ${(candidate.ledgerBlocks || []).length} SHA-256 blocks loaded.`,
+          variant: 'success',
+        });
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Could not parse JSON file. Please select a valid .json backup.' };
+      }
+    },
+    [pushToast]
+  );
+
   return (
     <LargaContext.Provider
       value={{
@@ -1629,6 +1760,11 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         signOut,
         changePassword,
         deleteCurrentAccount,
+        markNotificationRead,
+        markAllNotificationsRead,
+        clearAllNotifications,
+        exportAccountBackup,
+        importAccountBackup,
       }}
     >
       {children}
