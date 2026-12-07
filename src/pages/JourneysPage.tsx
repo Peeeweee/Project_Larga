@@ -11,6 +11,9 @@ import {
   Route,
   Eye,
   ArrowLeftRight,
+  ScanLine,
+  ArrowRight,
+  X,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { ExpenseSource, Journey, JourneyStatus, TransportMode } from '../types/larga';
@@ -18,10 +21,8 @@ import {
   EmptyState,
   LargaSelect,
   Modal,
-  ModeBadge,
   ModeIcon,
   PillToggle,
-  SectionHeader,
   ToggleSwitch,
 } from '../components/ui/Primitives';
 import {
@@ -64,6 +65,13 @@ const DEFAULT_FORM: JourneyFormState = {
   visitConfirmed: true,
 };
 
+function formatMonthHeading(ym: string): string {
+  const [y, m] = ym.split('-');
+  const d = new Date(Number(y), Number(m) - 1, 1);
+  if (Number.isNaN(d.getTime())) return ym;
+  return d.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+}
+
 export const JourneysPage: React.FC = () => {
   const {
     state,
@@ -71,11 +79,12 @@ export const JourneysPage: React.FC = () => {
     updateJourney,
     deleteJourney,
     focusDestinationOnMap,
+    setActivePage,
     pendingOpenLogTrip,
     clearPendingOpenLogTrip,
   } = useLarga();
 
-  const [viewMode, setViewMode] = useState<'timeline' | 'table'>('timeline');
+  const [viewMode, setViewMode] = useState<'logbook' | 'table'>('logbook');
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | TransportMode>('all');
   const [dateFrom, setDateFrom] = useState('');
@@ -110,6 +119,48 @@ export const JourneysPage: React.FC = () => {
         return true;
       });
   }, [state.journeys, modeFilter, dateFrom, dateTo, search]);
+
+  // Group journeys by YYYY-MM for the editorial Travel Logbook view
+  const groupedByMonth = useMemo(() => {
+    const groups: Record<
+      string,
+      { monthKey: string; label: string; trips: Journey[]; totalFare: number; totalKm: number }
+    > = {};
+    for (const j of filteredJourneys) {
+      const key = j.date.slice(0, 7) || 'Other';
+      if (!groups[key]) {
+        groups[key] = {
+          monthKey: key,
+          label: formatMonthHeading(key),
+          trips: [],
+          totalFare: 0,
+          totalKm: 0,
+        };
+      }
+      groups[key].trips.push(j);
+      groups[key].totalFare += j.farePhp;
+      groups[key].totalKm += j.distanceKm;
+    }
+    return Object.values(groups).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+  }, [filteredJourneys]);
+
+  const filteredStats = useMemo(() => {
+    const totalFare = filteredJourneys.reduce((acc, j) => acc + j.farePhp, 0);
+    const totalKm = filteredJourneys.reduce((acc, j) => acc + j.distanceKm, 0);
+    const modeCounts: Record<string, number> = {};
+    for (const j of filteredJourneys) {
+      modeCounts[j.mode] = (modeCounts[j.mode] || 0) + 1;
+    }
+    const topMode = (Object.entries(modeCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ||
+      'bus') as TransportMode;
+    return {
+      count: filteredJourneys.length,
+      totalFare,
+      totalKm,
+      avgFare: filteredJourneys.length ? totalFare / filteredJourneys.length : 0,
+      topMode,
+    };
+  }, [filteredJourneys]);
 
   const openAddModal = () => {
     setEditingId(null);
@@ -170,233 +221,375 @@ export const JourneysPage: React.FC = () => {
   };
 
   const currency = state.settings.currency;
+  const hasFilters = Boolean(search || modeFilter !== 'all' || dateFrom || dateTo);
 
   return (
-    <div className="space-y-5">
-      <SectionHeader
-        title="My Journeys &amp; Travel History"
-        subtitle="Complete personal ledger of your rides, fares, operators, and confirmed destination visits."
-        action={
-          <>
-            <PillToggle
-              size="sm"
-              value={viewMode}
-              onChange={setViewMode}
-              options={[
-                { value: 'timeline', label: 'Timeline' },
-                { value: 'table', label: 'Table' },
-              ]}
-            />
-            <button
-              type="button"
-              onClick={openAddModal}
-              className="larga-btn-primary px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Journey
-            </button>
-          </>
-        }
-      />
-
-      {/* Filter Bar */}
-      <div className="larga-surface rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div className="relative md:col-span-2">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by destination, origin, operator, or notes..."
-            className="larga-input w-full pl-9 pr-3 py-2 rounded-lg text-xs"
-          />
+    <div className="space-y-6">
+      {/* 1. Editorial Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+            <span className="ink-highlight">My Trips</span>
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-1">
+            Your personal travel logbook of rides, fares, carriers, and confirmed stops.
+          </p>
         </div>
-        <LargaSelect
-          value={modeFilter}
-          onChange={(val) => setModeFilter(val as 'all' | TransportMode)}
-          options={[
-            { value: 'all', label: 'All Transport Modes' },
-            ...ALL_TRANSPORT_MODES.map((m) => ({
-              value: m,
-              label: TRANSPORT_MODE_META[m].label,
-              icon: <ModeIcon mode={m} className="w-3.5 h-3.5" />,
-            })),
-          ]}
-        />
-        <div className="flex items-center gap-2">
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="larga-input w-full px-2.5 py-2 rounded-lg text-xs"
-            aria-label="Start date"
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <PillToggle
+            size="sm"
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              { value: 'logbook', label: 'Logbook' },
+              { value: 'table', label: 'Table' },
+            ]}
           />
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="larga-input w-full px-2.5 py-2 rounded-lg text-xs"
-            aria-label="End date"
-          />
+          <button
+            type="button"
+            onClick={() => setActivePage('scan')}
+            className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ScanLine className="w-3.5 h-3.5" />
+            Scan Ticket
+          </button>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Log Trip
+          </button>
         </div>
       </div>
 
-      {/* Results */}
+      {/* 2. Live Filtered Summary Strip */}
+      <div className="larga-surface rounded-3xl p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
+        <div className="pt-1 lg:pt-0 lg:pr-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Trips Shown
+          </div>
+          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-0.5">
+            {filteredStats.count}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            {groupedByMonth.length} {groupedByMonth.length === 1 ? 'month' : 'months'} recorded
+          </div>
+        </div>
+        <div className="pt-3 lg:pt-0 lg:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Total Fares
+          </div>
+          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-0.5">
+            {formatMoney(filteredStats.totalFare, currency)}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            Avg {formatMoney(filteredStats.avgFare, currency)} / ride
+          </div>
+        </div>
+        <div className="pt-3 lg:pt-0 lg:px-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Distance
+          </div>
+          <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-0.5">
+            {formatDistance(filteredStats.totalKm)}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            Across filtered rides
+          </div>
+        </div>
+        <div className="pt-3 lg:pt-0 lg:pl-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Most Used
+          </div>
+          <div className="text-2xl font-bold text-[var(--text-primary)] mt-0.5 inline-flex items-center gap-2">
+            <ModeIcon mode={filteredStats.topMode} className="w-5 h-5" />
+            {TRANSPORT_MODE_META[filteredStats.topMode].label}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            Primary mode in view
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Mode Filter Pills + Search & Date Bar */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setModeFilter('all')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold border-[1.5px] transition-colors cursor-pointer ${
+              modeFilter === 'all'
+                ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
+            }`}
+          >
+            All Modes
+          </button>
+          {ALL_TRANSPORT_MODES.map((m) => {
+            const active = modeFilter === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setModeFilter(m)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border-[1.5px] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <ModeIcon mode={m} className="w-3.5 h-3.5" />
+                {TRANSPORT_MODE_META[m].shortLabel}
+              </button>
+            );
+          })}
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setModeFilter('all');
+                setDateFrom('');
+                setDateTo('');
+              }}
+              className="px-3 py-1.5 rounded-full text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3 h-3" /> Clear
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          <div className="relative md:col-span-6">
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search destination, origin, carrier, or notes..."
+              className="larga-input w-full pl-10 pr-3 py-2.5 rounded-xl text-xs font-semibold"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code text-xs"
+              aria-label="Start date"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code text-xs"
+              aria-label="End date"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Results: Month-Grouped 2-Column Editorial Logbook OR Monochrome Table */}
       {filteredJourneys.length === 0 ? (
         <EmptyState
           icon={<Route className="w-5 h-5" />}
-          title="No matching journeys found"
-          description="Try clearing your search or date filters, or record a new transportation journey."
+          title="No matching trips found"
+          description="Try clearing your filters, or log a new trip manually or by scanning a ticket."
           action={
             <button
               type="button"
               onClick={openAddModal}
-              className="larga-btn-primary px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
+              className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
             >
-              Record New Journey
+              Log New Trip
             </button>
           }
         />
-      ) : viewMode === 'timeline' ? (
-        <div className="space-y-3">
-          {filteredJourneys.map((j) => (
-            <div
-              key={j.id}
-              className="larga-surface rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
-            >
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-semibold text-[var(--text-primary)]">
-                    {j.originName} → {j.destinationName}
+      ) : viewMode === 'logbook' ? (
+        <div className="space-y-7">
+          {groupedByMonth.map((group) => (
+            <section key={group.monthKey} className="space-y-3">
+              {/* Month Divider Heading */}
+              <div className="flex items-center justify-between gap-3 pb-2 border-b border-[var(--border-hairline)]">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+                    {group.label}
+                  </h2>
+                  <span className="font-mono-code text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                    {group.trips.length} {group.trips.length === 1 ? 'trip' : 'trips'}
                   </span>
-                  <ModeBadge mode={j.mode} />
-                  <span className="text-[10px] uppercase font-mono-code px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border-hairline)]">
-                    {j.status}
-                  </span>
-                  {j.linkedTicketId && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono-code px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                      <TicketIcon className="w-2.5 h-2.5" /> Ticket Linked
-                    </span>
-                  )}
-                  {!j.visitConfirmed && (
-                    <button
-                      type="button"
-                      onClick={() => updateJourney(j.id, { visitConfirmed: true })}
-                      className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-2.5 h-2.5" /> Confirm Visit
-                    </button>
-                  )}
                 </div>
-
-                <div className="flex items-center gap-3 flex-wrap text-xs text-[var(--text-secondary)]">
-                  <span>{j.operator}</span>
-                  <span>·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="w-3 h-3" /> {formatShortDate(j.date)} at {j.time}
-                  </span>
-                  <span>·</span>
-                  <span className="font-mono-code">{formatDistance(j.distanceKm)}</span>
+                <div className="font-mono-code text-xs font-bold text-[var(--text-secondary)]">
+                  {formatDistance(group.totalKm)} · {formatMoney(group.totalFare, currency)}
                 </div>
-
-                {j.notes && (
-                  <p className="text-xs text-[var(--text-muted)] line-clamp-1">{j.notes}</p>
-                )}
               </div>
 
-              <div className="flex items-center justify-between md:justify-end gap-3 shrink-0">
-                <div className="text-right">
-                  <div className="text-sm font-semibold font-mono-code text-[var(--text-primary)]">
-                    {formatMoney(j.farePhp, currency)}
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)] capitalize">
-                    {j.expenseSource} expense
-                  </div>
-                </div>
+              {/* 2-Column Editorial Trip Cards */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                {group.trips.map((j) => (
+                  <div
+                    key={j.id}
+                    className="larga-surface rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3.5"
+                  >
+                    <div className="space-y-2.5">
+                      {/* Card Top Row */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span className="w-10 h-10 rounded-2xl bg-[var(--bg-elevated)] border-[1.5px] border-[var(--border-strong)] flex items-center justify-center shrink-0">
+                            <ModeIcon mode={j.mode} className="w-4 h-4 text-[var(--text-primary)]" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5 flex-wrap">
+                              <span>{j.originName}</span>
+                              <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                              <span>{j.destinationName}</span>
+                            </div>
+                            <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                              {j.operator}
+                            </div>
+                          </div>
+                        </div>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setDetailJourney(j)}
-                    className="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                    title="View details"
-                  >
-                    <Eye className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => focusDestinationOnMap(j.destinationId)}
-                    className="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                    title="View on Explore Map"
-                  >
-                    <MapPin className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(j)}
-                    className="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                    title="Edit journey"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteJourney(j.id)}
-                    className="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-rose-500/15 hover:text-rose-500 cursor-pointer"
-                    title="Delete journey"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono-code text-base font-bold text-[var(--text-primary)]">
+                            {formatMoney(j.farePhp, currency)}
+                          </div>
+                          <div className="font-mono-code text-[11px] text-[var(--text-muted)]">
+                            {formatDistance(j.distanceKm)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Meta Chips */}
+                      <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] font-semibold">
+                          <Calendar className="w-3 h-3" /> {formatShortDate(j.date)} · {j.time}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] font-bold uppercase text-[10px]">
+                          {j.status}
+                        </span>
+                        {j.linkedTicketId && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] font-bold text-[10px]">
+                            <TicketIcon className="w-2.5 h-2.5" /> Ticket Stamp
+                          </span>
+                        )}
+                        {!j.visitConfirmed && (
+                          <button
+                            type="button"
+                            onClick={() => updateJourney(j.id, { visitConfirmed: true })}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-bold text-[10px] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3 h-3" /> Confirm Visit
+                          </button>
+                        )}
+                      </div>
+
+                      {j.notes && (
+                        <p className="text-xs text-[var(--text-muted)] line-clamp-2 leading-relaxed">
+                          {j.notes}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Clean Action Footer */}
+                    <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[var(--text-muted)] capitalize">
+                        {j.expenseSource === 'ticket' ? 'Linked ticket fare' : `${j.expenseSource} entry`}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setDetailJourney(j)}
+                          className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
+                          title="Trip details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => focusDestinationOnMap(j.destinationId)}
+                          className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
+                          title="Show on Explore Map"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(j)}
+                          className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
+                          title="Edit trip"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteJourney(j.id)}
+                          className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
+                          title="Delete trip"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
+            </section>
           ))}
         </div>
       ) : (
-        <div className="larga-surface rounded-xl overflow-x-auto">
+        <div className="larga-surface rounded-3xl overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[var(--border-hairline)] text-[var(--text-secondary)] uppercase tracking-wider text-[11px]">
+            <thead className="border-b-[1.5px] border-[var(--border-hairline)] text-[var(--text-secondary)] uppercase tracking-wider text-[11px]">
               <tr>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Route</th>
-                <th className="py-3 px-4">Mode</th>
-                <th className="py-3 px-4">Operator</th>
-                <th className="py-3 px-4 text-right">Distance</th>
-                <th className="py-3 px-4 text-right">Fare</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3.5 px-4">Date</th>
+                <th className="py-3.5 px-4">Route</th>
+                <th className="py-3.5 px-4">Mode</th>
+                <th className="py-3.5 px-4">Carrier</th>
+                <th className="py-3.5 px-4 text-right">Distance</th>
+                <th className="py-3.5 px-4 text-right">Fare</th>
+                <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-hairline)]">
               {filteredJourneys.map((j) => (
-                <tr key={j.id} className="hover:bg-[var(--bg-hover)]/50">
-                  <td className="py-3 px-4 whitespace-nowrap text-[var(--text-secondary)]">
+                <tr key={j.id} className="hover:bg-[var(--bg-elevated)]/60">
+                  <td className="py-3 px-4 whitespace-nowrap font-mono-code text-[var(--text-secondary)]">
                     {formatShortDate(j.date)}
                   </td>
-                  <td className="py-3 px-4 font-medium text-[var(--text-primary)]">
+                  <td className="py-3 px-4 font-bold text-[var(--text-primary)]">
                     {j.originName} → {j.destinationName}
                   </td>
                   <td className="py-3 px-4">
-                    <ModeBadge mode={j.mode} />
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-semibold">
+                      <ModeIcon mode={j.mode} className="w-3 h-3" />
+                      {TRANSPORT_MODE_META[j.mode].shortLabel}
+                    </span>
                   </td>
                   <td className="py-3 px-4 text-[var(--text-secondary)]">{j.operator}</td>
                   <td className="py-3 px-4 text-right font-mono-code">
                     {formatDistance(j.distanceKm)}
                   </td>
-                  <td className="py-3 px-4 text-right font-mono-code font-semibold">
+                  <td className="py-3 px-4 text-right font-mono-code font-bold">
                     {formatMoney(j.farePhp, currency)}
                   </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                  <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
                     <button
                       type="button"
                       onClick={() => openEditModal(j)}
-                      className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] mr-2 cursor-pointer"
+                      className="font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => deleteJourney(j.id)}
-                      className="text-rose-500 hover:underline cursor-pointer"
+                      className="font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       Delete
                     </button>
@@ -408,7 +601,7 @@ export const JourneysPage: React.FC = () => {
         </div>
       )}
 
-      {/* Add / Edit Journey Modal — Branded Larga! Ink-Sketch Redesign */}
+      {/* Add / Edit Journey Modal — Branded Larga! Ink-Sketch Design */}
       <Modal
         open={formOpen}
         onClose={() => setFormOpen(false)}
@@ -552,7 +745,7 @@ export const JourneysPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Spacious Date & Time Row (No Cutoff) */}
+          {/* Spacious Date & Time Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
@@ -682,38 +875,41 @@ export const JourneysPage: React.FC = () => {
             ? `${detailJourney.originName} → ${detailJourney.destinationName}`
             : ''
         }
-        subtitle={detailJourney ? `${detailJourney.operator} · ${formatShortDate(detailJourney.date)}` : ''}
+        subtitle={
+          detailJourney ? `${detailJourney.operator} · ${formatShortDate(detailJourney.date)}` : ''
+        }
       >
         {detailJourney && (
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
-              <div className="larga-elevated rounded-lg p-3">
+              <div className="larga-elevated rounded-xl p-3">
                 <div className="text-[var(--text-muted)]">Mode</div>
-                <div className="mt-1">
-                  <ModeBadge mode={detailJourney.mode} />
+                <div className="mt-1 font-bold inline-flex items-center gap-1.5">
+                  <ModeIcon mode={detailJourney.mode} className="w-3.5 h-3.5" />
+                  {TRANSPORT_MODE_META[detailJourney.mode].label}
                 </div>
               </div>
-              <div className="larga-elevated rounded-lg p-3">
+              <div className="larga-elevated rounded-xl p-3">
                 <div className="text-[var(--text-muted)]">Fare ({detailJourney.expenseSource})</div>
-                <div className="mt-1 text-base font-semibold font-mono-code">
+                <div className="mt-1 text-base font-bold font-mono-code">
                   {formatMoney(detailJourney.farePhp, currency)}
                 </div>
               </div>
-              <div className="larga-elevated rounded-lg p-3">
+              <div className="larga-elevated rounded-xl p-3">
                 <div className="text-[var(--text-muted)]">Distance</div>
-                <div className="mt-1 font-mono-code font-semibold">
+                <div className="mt-1 font-mono-code font-bold">
                   {formatDistance(detailJourney.distanceKm)}
                 </div>
               </div>
-              <div className="larga-elevated rounded-lg p-3">
-                <div className="text-[var(--text-muted)]">Visit Confirmation</div>
-                <div className="mt-1 font-medium text-[var(--text-primary)]">
+              <div className="larga-elevated rounded-xl p-3">
+                <div className="text-[var(--text-muted)]">Visit Status</div>
+                <div className="mt-1 font-bold text-[var(--text-primary)]">
                   {detailJourney.visitConfirmed ? 'Confirmed Visited' : 'Transit Only'}
                 </div>
               </div>
             </div>
             {detailJourney.notes && (
-              <div className="larga-elevated rounded-lg p-3">
+              <div className="larga-elevated rounded-xl p-3">
                 <div className="text-[var(--text-muted)] mb-1">Notes</div>
                 <p className="text-[var(--text-primary)]">{detailJourney.notes}</p>
               </div>
@@ -726,7 +922,7 @@ export const JourneysPage: React.FC = () => {
                   setDetailJourney(null);
                   focusDestinationOnMap(destId);
                 }}
-                className="larga-btn-primary px-3.5 py-2 rounded-lg font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="larga-btn-primary px-4 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <MapPin className="w-3.5 h-3.5" />
                 View on Explore Map
