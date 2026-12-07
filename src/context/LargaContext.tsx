@@ -75,6 +75,7 @@ interface LargaContextValue {
   // Destinations
   confirmVisit: (destinationId: string, visited: boolean) => void;
   toggleWishlist: (destinationId: string) => void;
+  addCustomDestination: (dest: Destination) => void;
   addPlannedTrip: (trip: Omit<PlannedTrip, 'id'>) => void;
   removePlannedTrip: (id: string) => void;
 
@@ -468,6 +469,20 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       pushToast({
         title: nextVal ? `Added ${destName} to wishlist` : `Removed ${destName} from wishlist`,
         variant: 'info',
+      });
+    },
+    [pushToast]
+  );
+
+  const addCustomDestination = useCallback(
+    (dest: Destination) => {
+      setState((prev) => {
+        if (prev.destinations.some((d) => d.id === dest.id)) return prev;
+        return { ...prev, destinations: [dest, ...prev.destinations] };
+      });
+      pushToast({
+        title: `Added ${dest.name} to your Explore Map`,
+        variant: 'success',
       });
     },
     [pushToast]
@@ -953,6 +968,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         resetDemoData,
         confirmVisit,
         toggleWishlist,
+        addCustomDestination,
         addPlannedTrip,
         removePlannedTrip,
         addJourney,

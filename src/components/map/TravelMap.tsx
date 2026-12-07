@@ -2,14 +2,23 @@ import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { Destination, Journey } from '../../types/larga';
 
-export type MapZoomPreset = 'local' | 'regional' | 'national' | 'global';
+export type MapZoomPreset = 'street' | 'local' | 'regional' | 'national' | 'global';
+export type MapLayerStyle = 'ink' | 'streets' | 'satellite';
 
 const ZOOM_PRESETS: Record<MapZoomPreset, { center: [number, number]; zoom: number }> = {
-  local: { center: [7.22, 125.62], zoom: 10 }, // Davao Metro & Samal/Panabo/Tagum
+  street: { center: [7.0731, 125.6128], zoom: 16 }, // Davao downtown street level
+  local: { center: [7.22, 125.62], zoom: 10 }, // Davao Metro
   regional: { center: [7.45, 125.25], zoom: 7 }, // Mindanao
   national: { center: [11.5, 123.0], zoom: 6 }, // Philippines
-  global: { center: [14.0, 121.0], zoom: 4 }, // Asia-Pacific / International
+  global: { center: [20.0, 15.0], zoom: 2 }, // Whole World
 };
+
+export interface CustomFocusPin {
+  lat: number;
+  lng: number;
+  label: string;
+  zoom?: number;
+}
 
 interface TravelMapProps {
   destinations: Destination[];
@@ -18,8 +27,13 @@ interface TravelMapProps {
   selectedDestinationId?: string | null;
   onSelectDestination?: (dest: Destination) => void;
   zoomPreset?: MapZoomPreset;
+  layerStyle?: MapLayerStyle;
   showRoutes?: boolean;
   heightClass?: string;
+  /** Optional custom searched street/place pin anywhere in the world */
+  customFocusPin?: CustomFocusPin | null;
+  /** Optional click-on-map handler to inspect any coordinate/street */
+  onMapClickCoordinate?: (lat: number, lng: number) => void;
   /** Optional friend visited IDs for social comparison overlay */
   friendVisitedIds?: string[];
   friendName?: string;
@@ -32,8 +46,11 @@ export const TravelMap: React.FC<TravelMapProps> = ({
   selectedDestinationId,
   onSelectDestination,
   zoomPreset = 'national',
+  layerStyle = 'ink',
   showRoutes = true,
   heightClass = 'h-[480px]',
+  customFocusPin = null,
+  onMapClickCoordinate,
   friendVisitedIds,
   friendName,
 }) => {
@@ -42,20 +59,26 @@ export const TravelMap: React.FC<TravelMapProps> = ({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const routesLayerRef = useRef<L.LayerGroup | null>(null);
+  const customPinLayerRef = useRef<L.LayerGroup | null>(null);
 
-  // Initialize Leaflet map once
+  // Initialize Leaflet map once (supports whole-world zoom 2 up to street-level zoom 19)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const preset = ZOOM_PRESETS[zoomPreset];
     const map = L.map(containerRef.current, {
       center: preset.center,
       zoom: preset.zoom,
-      zoomControl: true,
+      minZoom: 2,
+      maxZoom: 19,
+      worldCopyJump: true,
+      zoomControl: false,
       attributionControl: false,
     });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
     mapRef.current = map;
     routesLayerRef.current = L.layerGroup().addTo(map);
     markersLayerRef.current = L.layerGroup().addTo(map);
+    customPinLayerRef.current = L.layerGroup().addTo(map);
 
     return () => {
       map.remove();
@@ -63,33 +86,64 @@ export const TravelMap: React.FC<TravelMapProps> = ({
       tileLayerRef.current = null;
       markersLayerRef.current = null;
       routesLayerRef.current = null;
+      customPinLayerRef.current = null;
     };
   }, []);
 
-  // Update tile layer on theme change (100% free OpenStreetMap + B&W CSS filter)
+  // Wire map click coordinate inspection
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !onMapClickCoordinate) return;
+    const handler = (e: L.LeafletMouseEvent) => {
+      onMapClickCoordinate(e.latlng.lat, e.latlng.lng);
+    };
+    map.on('click', handler);
+    return () => {
+      map.off('click', handler);
+    };
+  }, [onMapClickCoordinate]);
+
+  // Update tile layer on theme or layerStyle change (100% free, zero API keys)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    tileLayerRef.current = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 18,
+
+    const url =
+      layerStyle === 'satellite'
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+    tileLayerRef.current = L.tileLayer(url, {
+      maxZoom: 19,
     }).addTo(map);
 
     const tilePane = map.getPane('tilePane');
     if (tilePane) {
-      tilePane.style.filter =
-        theme === 'dark'
-          ? 'grayscale(100%) invert(92%) contrast(1.06) brightness(0.92)'
-          : 'grayscale(100%) contrast(1.04) brightness(1.02)';
+      if (layerStyle === 'ink') {
+        tilePane.style.filter =
+          theme === 'dark'
+            ? 'grayscale(100%) invert(92%) contrast(1.06) brightness(0.92)'
+            : 'grayscale(100%) contrast(1.05) brightness(1.02)';
+      } else {
+        tilePane.style.filter = 'none';
+      }
     }
-  }, [theme]);
+  }, [theme, layerStyle]);
 
   // Apply zoom preset when changed
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    if (zoomPreset === 'street' && selectedDestinationId) {
+      const dest = destinations.find((d) => d.id === selectedDestinationId);
+      if (dest) {
+        map.flyTo([dest.lat, dest.lng], 16, { duration: 0.7 });
+        return;
+      }
+    }
     const preset = ZOOM_PRESETS[zoomPreset];
     map.flyTo(preset.center, preset.zoom, { duration: 0.7 });
   }, [zoomPreset]);
@@ -103,6 +157,34 @@ export const TravelMap: React.FC<TravelMapProps> = ({
       map.flyTo([dest.lat, dest.lng], Math.max(map.getZoom(), 8), { duration: 0.65 });
     }
   }, [selectedDestinationId, destinations]);
+
+  // Fly to custom searched street / place anywhere on Earth
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = customPinLayerRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+
+    if (customFocusPin) {
+      map.flyTo(
+        [customFocusPin.lat, customFocusPin.lng],
+        customFocusPin.zoom ?? 16,
+        { duration: 0.8 }
+      );
+      const pin = L.circleMarker([customFocusPin.lat, customFocusPin.lng], {
+        radius: 9,
+        fillColor: '#141414',
+        color: '#ffffff',
+        weight: 3,
+        fillOpacity: 1,
+      });
+      pin.bindTooltip(
+        `<div style="font-size:12px;font-weight:700;">${customFocusPin.label}</div><div style="font-size:11px;opacity:0.75;">${customFocusPin.lat.toFixed(4)}, ${customFocusPin.lng.toFixed(4)}</div>`,
+        { direction: 'top', offset: [0, -8] }
+      );
+      pin.addTo(layer);
+    }
+  }, [customFocusPin]);
 
   // Render routes & markers
   useEffect(() => {
@@ -136,7 +218,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
           {
             color: isAir ? '#ec4899' : j.mode === 'ferry' ? '#0ea5e9' : '#10b981',
             weight: 2,
-            opacity: 0.65,
+            opacity: 0.72,
             dashArray: isAir ? '5 6' : undefined,
           }
         ).addTo(routesLayer);
@@ -150,16 +232,16 @@ export const TravelMap: React.FC<TravelMapProps> = ({
       const inFriend = friendSet ? friendSet.has(dest.id) : false;
 
       let fillColor = theme === 'dark' ? '#525866' : '#9ca3af';
-      let strokeColor = theme === 'dark' ? '#f4f5f6' : '#16181a';
-      let radius = isSelected ? 9 : 6.5;
+      let strokeColor = theme === 'dark' ? '#f4f5f6' : '#141414';
+      const radius = isSelected ? 9.5 : 6.5;
 
       if (friendSet) {
         if (dest.visited && inFriend) {
-          fillColor = '#10b981'; // both visited
+          fillColor = '#10b981';
         } else if (dest.visited && !inFriend) {
-          fillColor = '#0ea5e9'; // only you
+          fillColor = '#0ea5e9';
         } else if (!dest.visited && inFriend) {
-          fillColor = '#8b5cf6'; // only friend
+          fillColor = '#8b5cf6';
         } else {
           fillColor = theme === 'dark' ? '#3a3f47' : '#cbd5e1';
         }
@@ -177,7 +259,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
         color: isSelected ? '#ffffff' : strokeColor,
         weight: isSelected ? 3 : 1.5,
         opacity: 0.95,
-        fillOpacity: dest.visited || dest.wishlist || inFriend ? 0.92 : 0.45,
+        fillOpacity: dest.visited || dest.wishlist || inFriend ? 0.92 : 0.5,
       });
 
       const statusLabel = friendSet
@@ -195,7 +277,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
         : 'Unexplored';
 
       marker.bindTooltip(
-        `<div style="font-size:12px;font-weight:600;">${dest.name}</div><div style="font-size:11px;opacity:0.75;">${dest.province} · ${statusLabel}</div>`,
+        `<div style="font-size:12px;font-weight:700;">${dest.name}</div><div style="font-size:11px;opacity:0.75;">${dest.province} · ${statusLabel}</div>`,
         { direction: 'top', offset: [0, -6] }
       );
 
@@ -219,7 +301,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`w-full ${heightClass} rounded-xl overflow-hidden border border-[var(--border-hairline)] z-0`}
+      className={`w-full ${heightClass} rounded-2xl overflow-hidden z-0`}
     />
   );
 };
