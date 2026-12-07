@@ -46,6 +46,28 @@ const ActivePageView: React.FC = () => {
   }
 };
 
+function shouldShowOpeningIntro(): boolean {
+  if (typeof window === 'undefined') return false;
+  const href = `${window.location.search}${window.location.hash}`;
+  // Skip the 10-second intro when returning from Google OAuth or Supabase auth redirects
+  if (/(access_token=|refresh_token=|code=|type=recovery|provider_token=)/i.test(href)) {
+    try {
+      sessionStorage.setItem('larga_intro_seen_v1', '1');
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+  try {
+    if (sessionStorage.getItem('larga_intro_seen_v1') === '1') {
+      return false;
+    }
+  } catch {
+    // ignore
+  }
+  return true;
+}
+
 const RootRouter: React.FC = () => {
   const {
     isAuthenticated,
@@ -54,11 +76,22 @@ const RootRouter: React.FC = () => {
     signOut,
     clearPassportTransition,
   } = useLarga();
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState<boolean>(() => shouldShowOpeningIntro());
 
   return (
     <>
-      {showIntro && <LargaOpeningIntro onFinish={() => setShowIntro(false)} />}
+      {showIntro && (
+        <LargaOpeningIntro
+          onFinish={() => {
+            try {
+              sessionStorage.setItem('larga_intro_seen_v1', '1');
+            } catch {
+              // ignore
+            }
+            setShowIntro(false);
+          }}
+        />
+      )}
       {!isAuthenticated ? (
         <AuthPage />
       ) : (

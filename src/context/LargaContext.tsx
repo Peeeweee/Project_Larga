@@ -356,8 +356,18 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSyncStatus('synced');
         setLastSyncedAt(syncedAt || new Date().toISOString());
 
-        if (announceSignIn) {
+        const isOAuthReturn = /(access_token=|refresh_token=|code=|provider_token=)/i.test(
+          `${window.location.search}${window.location.hash}`
+        );
+
+        if (announceSignIn || isOAuthReturn) {
           setActivePage('dashboard');
+        }
+        if (isOAuthReturn && window.history?.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+
+        if (announceSignIn) {
           pushToast({
             title: isFirstSignIn
               ? `Welcome to Larga, ${account.name}!`
@@ -1572,6 +1582,11 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         error:
           'Supabase is not configured yet. Copy .env.example to .env.local and add your VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.',
       };
+    }
+    try {
+      sessionStorage.setItem('larga_intro_seen_v1', '1');
+    } catch {
+      // ignore
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
