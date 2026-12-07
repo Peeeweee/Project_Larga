@@ -53,7 +53,7 @@ const RootRouter: React.FC = () => {
     <>
       {showIntro && <LargaOpeningIntro onFinish={() => setShowIntro(false)} />}
       {!isAuthenticated ? (
-        <AuthPage onReplayIntro={() => setShowIntro(true)} />
+        <AuthPage />
       ) : (
         <AppShell>
           <ActivePageView />

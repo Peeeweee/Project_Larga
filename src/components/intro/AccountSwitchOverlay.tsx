@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plane, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 interface AccountSwitchOverlayProps {
+  mode?: 'switch' | 'signout';
   targetName: string;
   targetHandle: string;
   targetAvatarUrl?: string;
@@ -11,15 +12,17 @@ interface AccountSwitchOverlayProps {
 
 /**
  * Smooth, kinetic 1.8-second Boarding-Gate & Ink-Stamp Passport Transition
- * played whenever switching between Larga accounts.
+ * played when switching accounts or signing out to the Login screen.
  */
 export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
+  mode = 'switch',
   targetName,
   targetHandle,
   targetAvatarUrl,
   targetInitials,
   onComplete,
 }) => {
+  const isSignOut = mode === 'signout';
   const [phase, setPhase] = useState<'enter' | 'travel' | 'stamped' | 'exit'>('enter');
   const [progress, setProgress] = useState(0);
 
@@ -98,7 +101,13 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
           {/* Top Gate Status Pill */}
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono-code font-bold uppercase tracking-widest bg-[var(--bg-elevated)] border border-[var(--border-strong)]">
             <ShieldCheck className="w-3.5 h-3.5" />
-            {phase === 'stamped' || phase === 'exit' ? 'PASSPORT VERIFIED' : 'BOARDING NEW PASSPORT'}
+            {isSignOut
+              ? phase === 'stamped' || phase === 'exit'
+                ? 'PASSPORT LOCKED'
+                : 'SIGNING OUT OF PASSPORT'
+              : phase === 'stamped' || phase === 'exit'
+                ? 'PASSPORT VERIFIED'
+                : 'BOARDING NEW PASSPORT'}
           </span>
 
           {/* Rotating Astrolabe Ring + Traveler Photo */}
@@ -161,7 +170,7 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-[10px] font-mono-code text-[var(--text-muted)]">
-              <span>LOADING TRIPS &amp; CHAIN</span>
+              <span>{isSignOut ? 'SECURING SHA-256 CHAIN' : 'LOADING TRIPS & CHAIN'}</span>
               <span>{Math.round(progress)}%</span>
             </div>
           </div>
@@ -173,7 +182,7 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
             <div className="larga-sw-ripple absolute inset-0 rounded-xl border-2 border-[var(--border-strong)] pointer-events-none" />
             <div className="px-3 py-1 rounded-xl border-2 border-[var(--border-strong)] bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] font-mono-code text-[10px] font-extrabold tracking-widest uppercase inline-flex items-center gap-1 shadow-[3px_3px_0px_var(--border-hairline)]">
               <CheckCircle2 className="w-3 h-3" />
-              BOARDED
+              {isSignOut ? 'DEPARTED' : 'BOARDED'}
             </div>
           </div>
         )}

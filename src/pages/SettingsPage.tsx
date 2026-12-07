@@ -91,6 +91,7 @@ export const SettingsPage: React.FC = () => {
   const [confirmSaveBioOpen, setConfirmSaveBioOpen] = useState(false);
   const [pendingSwitchAcct, setPendingSwitchAcct] = useState<LargaAccount | null>(null);
   const [switchingOverlayAcct, setSwitchingOverlayAcct] = useState<LargaAccount | null>(null);
+  const [signingOutOverlay, setSigningOutOverlay] = useState(false);
   const [pendingAvatarPreview, setPendingAvatarPreview] = useState<string | null>(null);
   const [confirmRemoveAvatarOpen, setConfirmRemoveAvatarOpen] = useState(false);
 
@@ -849,7 +850,7 @@ export const SettingsPage: React.FC = () => {
       <ConfirmDialog
         open={confirmSignOutOpen}
         onClose={() => setConfirmSignOutOpen(false)}
-        onConfirm={signOut}
+        onConfirm={() => setSigningOutOverlay(true)}
         actionType="archive"
         badge="SIGN OUT"
         title="Sign out of Larga?"
@@ -860,6 +861,20 @@ export const SettingsPage: React.FC = () => {
           { label: 'Email', value: currentAccount?.email || profile.username },
         ]}
       />
+
+      {signingOutOverlay && (
+        <AccountSwitchOverlay
+          mode="signout"
+          targetName={profile.name}
+          targetHandle={profile.username}
+          targetAvatarUrl={profile.avatarUrl}
+          targetInitials={profile.avatarInitials}
+          onComplete={() => {
+            setSigningOutOverlay(false);
+            signOut();
+          }}
+        />
+      )}
 
       {/* Branded Profile Photo Preview & Confirmation Card */}
       <Modal

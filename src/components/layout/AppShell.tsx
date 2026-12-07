@@ -76,6 +76,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [commandSearchOpen, setCommandSearchOpen] = useState(false);
   const [pendingSwitchAccount, setPendingSwitchAccount] = useState<LargaAccount | null>(null);
   const [switchingAccountOverlay, setSwitchingAccountOverlay] = useState<LargaAccount | null>(null);
+  const [signingOutOverlay, setSigningOutOverlay] = useState(false);
 
   const notifRef = useRef<HTMLDivElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
@@ -658,7 +659,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <ConfirmDialog
         open={confirmSignOutOpen}
         onClose={() => setConfirmSignOutOpen(false)}
-        onConfirm={signOut}
+        onConfirm={() => setSigningOutOverlay(true)}
         actionType="archive"
         badge="SIGN OUT"
         title="Sign out of Larga?"
@@ -669,6 +670,20 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           { label: 'Handle', value: state.profile.username },
         ]}
       />
+
+      {signingOutOverlay && (
+        <AccountSwitchOverlay
+          mode="signout"
+          targetName={state.profile.name}
+          targetHandle={state.profile.username}
+          targetAvatarUrl={state.profile.avatarUrl}
+          targetInitials={state.profile.avatarInitials}
+          onComplete={() => {
+            setSigningOutOverlay(false);
+            signOut();
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -11,7 +11,6 @@ import {
   LogIn,
   Sparkles,
   AlertTriangle,
-  Play,
   Bus,
   TramFront,
   TrainFront,
@@ -23,9 +22,8 @@ import {
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode } from '../types/larga';
 import { LargaSelect, PillToggle } from '../components/ui/Primitives';
-import { LargaLogo } from '../components/ui/LargaLogo';
 
-export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayIntro }) => {
+export const AuthPage: React.FC = () => {
   const {
     state,
     accounts,
@@ -97,44 +95,26 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
 
   return (
     <div
-      className="min-h-screen w-full overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col"
+      className="min-h-screen w-full overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center relative p-3 sm:p-6 lg:p-8"
       style={{
         backgroundImage:
           'radial-gradient(color-mix(in srgb, var(--text-primary) 9%, transparent) 1px, transparent 1px)',
         backgroundSize: '20px 20px',
       }}
     >
-      {/* Minimal Branded Top Bar */}
-      <header className="h-15 sm:h-16 px-3.5 sm:px-8 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur sticky top-0 z-20">
-        <div data-larga-logo-target="true" className="inline-flex">
-          <LargaLogo size="sm" />
-        </div>
+      {/* Floating Corner Light/Dark Toggle */}
+      <button
+        type="button"
+        onClick={() => setTheme(isDark ? 'light' : 'dark')}
+        title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+        aria-label="Toggle Light/Dark theme"
+        className="fixed top-4 right-4 z-20 w-9 h-9 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center justify-center cursor-pointer transition-colors"
+      >
+        {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
 
-        <div className="flex items-center gap-2">
-          {onReplayIntro && (
-            <button
-              type="button"
-              onClick={onReplayIntro}
-              className="larga-btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Play className="w-3 h-3" />
-              Replay Intro
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setTheme(isDark ? 'light' : 'dark')}
-            title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
-            aria-label="Toggle Light/Dark theme"
-            className="w-9 h-9 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center justify-center cursor-pointer transition-colors"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-        </div>
-      </header>
-
-      {/* Main Passport-Cover Auth Spread (Mobile-First Compact + Desktop 2-Col Spread) */}
-      <main className="flex-1 flex items-start lg:items-center justify-center px-3 py-4 sm:p-6 lg:p-8">
+      {/* Centered Passport-Cover Auth Spread */}
+      <main className="w-full flex items-center justify-center">
         <div className="w-full max-w-md lg:max-w-5xl larga-surface rounded-3xl relative overflow-hidden p-5 sm:p-6 lg:p-8">
           {/* Double Hairline Passport Border + Corner Crop Marks (Desktop Spread) */}
           <div className="pointer-events-none hidden lg:block absolute inset-3 rounded-2xl border border-[var(--border-hairline)]" />
@@ -396,9 +376,10 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
                       />
                       <button
                         type="button"
+                        data-larga-logo-target="true"
                         onClick={() => setShowPassword((v) => !v)}
                         aria-label="Toggle password visibility"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        className="!absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer p-1"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
