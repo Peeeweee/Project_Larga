@@ -34,6 +34,7 @@ import {
   formatShortDate,
   TRANSPORT_MODE_META,
 } from '../utils/format';
+import { FAMOUS_CARRIERS_BY_MODE } from '../data/carriers';
 
 interface JourneyFormState {
   originId: string;
@@ -699,7 +700,17 @@ export const JourneysPage: React.FC = () => {
                   <button
                     key={m}
                     type="button"
-                    onClick={() => setForm((f) => ({ ...f, mode: m }))}
+                    onClick={() =>
+                      setForm((f) => {
+                        const nextList = FAMOUS_CARRIERS_BY_MODE[m] || [];
+                        const inNextList = nextList.some((c) => c.name === f.operator);
+                        return {
+                          ...f,
+                          mode: m,
+                          operator: inNextList ? f.operator : nextList[0]?.name || f.operator,
+                        };
+                      })
+                    }
                     className={`py-2.5 px-2 rounded-2xl border-[1.5px] flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                       active
                         ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)] shadow-[1.5px_2px_0px_var(--border-hairline)]'
@@ -718,18 +729,52 @@ export const JourneysPage: React.FC = () => {
 
           {/* Operator + Fare + Distance */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-6">
-              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
-                Operator / Carrier
+            <div className="sm:col-span-6 space-y-2">
+              <label className="block font-bold text-[var(--text-secondary)]">
+                Operator / Carrier ({TRANSPORT_MODE_META[form.mode].shortLabel})
               </label>
-              <input
-                type="text"
-                value={form.operator}
-                onChange={(e) => setForm((f) => ({ ...f, operator: e.target.value }))}
-                placeholder="e.g. Bachelor Express, Cebu Pacific"
-                className="larga-input w-full px-3 py-2.5 rounded-xl text-xs font-semibold"
-                required
+              <LargaSelect
+                searchable
+                value={
+                  (FAMOUS_CARRIERS_BY_MODE[form.mode] || []).some(
+                    (c) => c.name === form.operator
+                  )
+                    ? form.operator
+                    : '__custom__'
+                }
+                onChange={(val) => {
+                  if (val === '__custom__') {
+                    setForm((f) => ({ ...f, operator: '' }));
+                  } else {
+                    setForm((f) => ({ ...f, operator: val }));
+                  }
+                }}
+                options={[
+                  ...(FAMOUS_CARRIERS_BY_MODE[form.mode] || []).map((c) => ({
+                    value: c.name,
+                    label: c.name,
+                    badge: c.region === 'PH' ? 'Local PH' : 'Intl',
+                    icon: <ModeIcon mode={form.mode} className="w-3.5 h-3.5" />,
+                  })),
+                  {
+                    value: '__custom__',
+                    label: 'Custom Operator / Carrier...',
+                    sublabel: 'Type your own carrier name below',
+                  },
+                ]}
               />
+              {!(FAMOUS_CARRIERS_BY_MODE[form.mode] || []).some(
+                (c) => c.name === form.operator
+              ) && (
+                <input
+                  type="text"
+                  value={form.operator}
+                  onChange={(e) => setForm((f) => ({ ...f, operator: e.target.value }))}
+                  placeholder="Type custom operator or carrier name..."
+                  className="larga-input w-full px-3 py-2 rounded-xl text-xs font-semibold"
+                  required
+                />
+              )}
             </div>
             <div className="sm:col-span-3">
               <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
@@ -792,8 +837,8 @@ export const JourneysPage: React.FC = () => {
           {/* Branded Ticket Link Dropdown + Status Pill Toggle */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div>
-              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
-                Link Saved Ticket (Optional)
+              <label className="block font-bold text-[var(--text-secondary)] mb-1">
+                Already paid in Tickets? (Optional)
               </label>
               <LargaSelect
                 value={form.linkedTicketId}
@@ -801,8 +846,8 @@ export const JourneysPage: React.FC = () => {
                 options={[
                   {
                     value: '',
-                    label: 'None (Manual Entry)',
-                    sublabel: 'Count as a regular manual fare',
+                    label: 'No — New Standalone Ride',
+                    sublabel: 'Counts as a brand-new trip & fare',
                     icon: <TicketIcon className="w-3.5 h-3.5" />,
                   },
                   ...state.tickets.map((t) => ({
@@ -814,6 +859,9 @@ export const JourneysPage: React.FC = () => {
                   })),
                 ]}
               />
+              <p className="text-[10px] text-[var(--text-muted)] mt-1 leading-snug">
+                Every ride counts as a new transaction. Only pick a ticket if you already paid/scanned this exact ride in Tickets so spending isn&apos;t double-counted.
+              </p>
             </div>
 
             <div>
