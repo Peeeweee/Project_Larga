@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bus,
   Car,
@@ -8,6 +8,9 @@ import {
   TramFront,
   Navigation,
   X,
+  ChevronDown,
+  Check,
+  Search,
 } from 'lucide-react';
 import type { TransportMode } from '../../types/larga';
 import { TRANSPORT_MODE_META } from '../../utils/format';
@@ -170,6 +173,164 @@ export const StatCard: React.FC<{
   );
 };
 
+export interface LargaSelectOption {
+  value: string;
+  label: string;
+  sublabel?: string;
+  badge?: string;
+  icon?: React.ReactNode;
+}
+
+/**
+ * Custom branded Black & White ink-sketch dropdown with optional search,
+ * sublabels, badges, and icons — replaces generic native <select> menus.
+ */
+export const LargaSelect: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  options: LargaSelectOption[];
+  placeholder?: string;
+  searchable?: boolean;
+}> = ({ value, onChange, options, placeholder = 'Select...', searchable = false }) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const selected = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  const filtered =
+    searchable && query.trim()
+      ? options.filter((o) =>
+          `${o.label} ${o.sublabel || ''} ${o.badge || ''}`
+            .toLowerCase()
+            .includes(query.toLowerCase())
+        )
+      : options;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => {
+          setOpen((v) => !v);
+          setQuery('');
+        }}
+        className="larga-input w-full px-3 py-2.5 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer"
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          {selected?.icon && <span className="shrink-0">{selected.icon}</span>}
+          <span className="truncate font-semibold text-xs text-[var(--text-primary)]">
+            {selected ? selected.label : placeholder}
+          </span>
+          {selected?.sublabel && (
+            <span className="hidden sm:inline truncate text-[11px] text-[var(--text-muted)]">
+              · {selected.sublabel}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 mt-1.5 z-50 larga-surface rounded-2xl p-1.5 max-h-60 flex flex-col">
+          {searchable && (
+            <div className="relative mb-1.5 px-1 pt-0.5">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search..."
+                autoFocus
+                className="w-full pl-8 pr-2.5 py-1.5 rounded-lg text-xs bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+              />
+            </div>
+          )}
+
+          <div className="overflow-y-auto space-y-0.5 pr-0.5">
+            {filtered.length === 0 ? (
+              <div className="py-4 text-center text-xs text-[var(--text-muted)]">
+                No matches found
+              </div>
+            ) : (
+              filtered.map((opt) => {
+                const isSelected = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)]'
+                        : 'hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {opt.icon && <span className="shrink-0">{opt.icon}</span>}
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">{opt.label}</div>
+                        {opt.sublabel && (
+                          <div
+                            className={`text-[10px] truncate ${
+                              isSelected ? 'opacity-75' : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {opt.sublabel}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {opt.badge && (
+                        <span
+                          className={`text-[10px] font-mono-code font-bold px-1.5 py-0.5 rounded-full ${
+                            isSelected
+                              ? 'bg-[var(--pill-active-fg)]/15 text-[var(--pill-active-fg)]'
+                              : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border-hairline)]'
+                          }`}
+                        >
+                          {opt.badge}
+                        </span>
+                      )}
+                      {isSelected && <Check className="w-3.5 h-3.5" />}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const Modal: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -177,33 +338,36 @@ export const Modal: React.FC<{
   subtitle?: string;
   children: React.ReactNode;
   maxWidthClass?: string;
-}> = ({ open, onClose, title, subtitle, children, maxWidthClass = 'max-w-lg' }) => {
+}> = ({ open, onClose, title, subtitle, children, maxWidthClass = 'max-w-xl' }) => {
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className={`larga-surface rounded-2xl w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto p-6`}
+        className={`larga-surface rounded-3xl w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto p-6`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--border-hairline)]">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b-[1.5px] border-[var(--border-hairline)]">
           <div>
-            <h2 className="text-lg font-semibold text-[var(--text-primary)]">{title}</h2>
+            <h2 className="font-sketch text-3xl font-bold text-[var(--text-primary)] leading-tight">
+              <span className="ink-highlight">{title}</span>
+            </h2>
             {subtitle && (
-              <p className="text-xs text-[var(--text-secondary)] mt-0.5">{subtitle}</p>
+              <p className="text-xs text-[var(--text-secondary)] mt-1">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="p-2 rounded-full border-[1.5px] border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+            aria-label="Close modal"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="mt-4">{children}</div>
+        <div className="mt-5">{children}</div>
       </div>
     </div>
   );
