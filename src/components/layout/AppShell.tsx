@@ -30,7 +30,6 @@ import { useLarga } from '../../context/LargaContext';
 import { ConfirmDialog } from '../ui/Primitives';
 import { LargaLogo } from '../ui/LargaLogo';
 import { CommandSearch } from './CommandSearch';
-import { PageBackgroundOverlay } from './PageBackgroundOverlay';
 import { AccountSwitchOverlay } from '../intro/AccountSwitchOverlay';
 import type { LargaAccount } from '../../utils/accounts';
 
@@ -551,9 +550,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </button>
           </div>
         </header>
-
-        {/* Page-Specific Subtle Transit Background Watermark */}
-        <PageBackgroundOverlay page={activePage} />
 
         {/* Page Content */}
         <main className="relative z-10 flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-[1260px] w-full mx-auto">
