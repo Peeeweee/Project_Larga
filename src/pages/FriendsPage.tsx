@@ -46,7 +46,7 @@ export const FriendsPage: React.FC = () => {
 
   const [mainTab, setMainTab] = useState<'compare' | 'trips' | 'feed'>('compare');
   const [selectedFriendId, setSelectedFriendId] = useState<string>(activeFriends[0]?.id || '');
-  const [diffView, setDiffView] = useState<'common' | 'onlyMe' | 'onlyFriend' | 'map'>('common');
+  const [diffView, setDiffView] = useState<'common' | 'onlyMe' | 'onlyFriend'>('common');
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newFriendName, setNewFriendName] = useState('');
@@ -111,14 +111,13 @@ export const FriendsPage: React.FC = () => {
 
   const friendFirstName = selectedFriend ? selectedFriend.name.split(' ')[0] : '';
 
-  const activeDiffList =
-    comparison && diffView !== 'map'
-      ? diffView === 'common'
-        ? comparison.common
-        : diffView === 'onlyMe'
-        ? comparison.onlyMe
-        : comparison.onlyFriend
-      : [];
+  const activeDiffList = comparison
+    ? diffView === 'common'
+      ? comparison.common
+      : diffView === 'onlyMe'
+      ? comparison.onlyMe
+      : comparison.onlyFriend
+    : [];
 
   return (
     <div className="space-y-6">
@@ -234,88 +233,86 @@ export const FriendsPage: React.FC = () => {
           </div>
 
           {selectedFriend && comparison ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              {/* LEFT (5 cols): Inverted Black Match Card */}
-              <div className="lg:col-span-5 rounded-3xl p-6 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex flex-col justify-between gap-5">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-widest opacity-75">
-                      Travel Match
+            <div className="space-y-5">
+              {/* Compact Full-Width Inverted Black "Travel Match" Hero Banner */}
+              <div className="rounded-3xl p-5 sm:p-6 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="flex items-center -space-x-2.5 shrink-0">
+                    <span className="w-11 h-11 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-sm font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]">
+                      {state.profile.avatarInitials}
                     </span>
-                    <span className="text-xs font-mono-code opacity-75">
-                      {selectedFriend.username}
-                    </span>
-                  </div>
-
-                  <div className="flex items-baseline gap-3">
-                    <span className="font-mono-code text-5xl font-bold">
-                      {comparison.matchPct}%
-                    </span>
-                    <span className="text-xs opacity-80">
-                      {comparison.common.length} shared stops
+                    <span className="w-11 h-11 rounded-full bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] text-sm font-extrabold flex items-center justify-center border-2 border-[var(--pill-active-bg)]">
+                      {selectedFriend.avatarInitials}
                     </span>
                   </div>
-
-                  <div>
-                    <h2 className="font-sketch text-3xl font-bold leading-tight">
-                      You × {selectedFriend.name}
-                    </h2>
-                    <p className="text-xs opacity-80 mt-1 leading-relaxed">{selectedFriend.bio}</p>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="font-sketch text-3xl font-bold leading-none">
+                        You × {selectedFriend.name}
+                      </h2>
+                      <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-full border border-current/30">
+                        {comparison.matchPct}% Match
+                      </span>
+                    </div>
+                    <p className="text-xs opacity-80 mt-1 line-clamp-1">{selectedFriend.bio}</p>
                   </div>
+                </div>
 
+                {/* Inline Stats + Actions */}
+                <div className="flex items-center gap-4 flex-wrap lg:justify-end">
                   {selectedFriend.shareSettings.showStats ? (
-                    <div className="space-y-2.5 pt-2 text-xs">
-                      <div className="flex items-center justify-between py-2 border-b border-current/20">
-                        <span className="opacity-75">Trips Logged</span>
-                        <span className="font-mono-code font-bold">
-                          You {metrics.totalJourneys} · {friendFirstName} {selectedFriend.totalJourneys}
-                        </span>
+                    <div className="flex items-center gap-4 text-xs border-t lg:border-t-0 lg:border-l border-current/20 pt-3 lg:pt-0 lg:pl-5">
+                      <div>
+                        <div className="text-[10px] uppercase opacity-70">Trips</div>
+                        <div className="font-mono-code font-bold">
+                          {metrics.totalJourneys} / {selectedFriend.totalJourneys}
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between py-2 border-b border-current/20">
-                        <span className="opacity-75">Total Distance</span>
-                        <span className="font-mono-code font-bold">
+                      <div>
+                        <div className="text-[10px] uppercase opacity-70">Distance</div>
+                        <div className="font-mono-code font-bold">
                           {formatDistance(selectedFriend.totalDistanceKm)}
-                        </span>
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between py-2">
-                        <span className="opacity-75">Favorite Ride</span>
-                        <span className="font-bold inline-flex items-center gap-1.5">
+                      <div>
+                        <div className="text-[10px] uppercase opacity-70">Top Mode</div>
+                        <div className="font-bold inline-flex items-center gap-1">
                           <ModeIcon mode={selectedFriend.favoriteMode} className="w-3.5 h-3.5" />
-                          {TRANSPORT_MODE_META[selectedFriend.favoriteMode].label}
-                        </span>
+                          {TRANSPORT_MODE_META[selectedFriend.favoriteMode].shortLabel}
+                        </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-2xl border border-current/25 p-3.5 text-xs flex items-center gap-2 opacity-85">
-                      <Lock className="w-4 h-4 shrink-0" />
-                      {selectedFriend.name} keeps trip stats private.
-                    </div>
+                    <span className="text-xs inline-flex items-center gap-1.5 opacity-80 border border-current/25 px-3 py-1.5 rounded-full">
+                      <Lock className="w-3.5 h-3.5" /> Stats private
+                    </span>
                   )}
-                </div>
 
-                <div className="pt-4 border-t border-current/20 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTripModalOpen(true)}
-                    className="px-4 py-2 rounded-full text-xs font-bold bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Plan Together
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeFriend(selectedFriend.id)}
-                    className="p-2 rounded-full border border-current/30 hover:bg-current/10 cursor-pointer opacity-75 hover:opacity-100"
-                    title="Remove friend"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTripModalOpen(true)}
+                      className="px-4 py-2 rounded-full text-xs font-bold bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] hover:opacity-90 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Plan Together
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeFriend(selectedFriend.id)}
+                      className="p-2 rounded-full border border-current/30 hover:bg-current/10 cursor-pointer opacity-80 hover:opacity-100"
+                      title="Remove friend"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* RIGHT (7 cols): Tabbed Places Diff + Optional Map View */}
-              <div className="lg:col-span-7 larga-surface rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border-hairline)]">
-                  <div className="flex items-center gap-1.5 flex-wrap">
+              {/* Balanced 50/50 Bento: Places List (6 cols) + Live Shared Map (6 cols) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                {/* Left: Places Comparison List */}
+                <div className="lg:col-span-6 larga-surface rounded-3xl p-5 flex flex-col gap-4">
+                  <div className="flex items-center gap-1.5 flex-wrap pb-3 border-b border-[var(--border-hairline)]">
                     {(
                       [
                         { id: 'common', label: `Both (${comparison.common.length})` },
@@ -324,7 +321,6 @@ export const FriendsPage: React.FC = () => {
                           id: 'onlyFriend',
                           label: `Only ${friendFirstName} (${comparison.onlyFriend.length})`,
                         },
-                        { id: 'map', label: 'Map View' },
                       ] as const
                     ).map((t) => {
                       const active = diffView === t.id;
@@ -333,7 +329,7 @@ export const FriendsPage: React.FC = () => {
                           key={t.id}
                           type="button"
                           onClick={() => setDiffView(t.id)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-bold border-[1.5px] transition-colors cursor-pointer ${
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-bold border-[1.5px] transition-colors cursor-pointer ${
                             active
                               ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
                               : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
@@ -344,56 +340,76 @@ export const FriendsPage: React.FC = () => {
                       );
                     })}
                   </div>
+
+                  {activeDiffList.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-[var(--text-muted)]">
+                      No places in this category yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                      {activeDiffList.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => focusDestinationOnMap(d.id)}
+                          className="w-full larga-elevated rounded-2xl px-3.5 py-3 text-left hover:border-[var(--border-strong)] transition-colors flex items-center justify-between gap-2 cursor-pointer group"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-8 h-8 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+                              <MapPin className="w-3.5 h-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                                {d.name}
+                              </div>
+                              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                                {d.province}, {d.country}
+                              </div>
+                            </div>
+                          </div>
+                          <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {diffView === 'map' ? (
-                  selectedFriend.shareSettings.showMap ? (
+                {/* Right: Live Shared Map */}
+                <div className="lg:col-span-6 larga-surface rounded-3xl p-5 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-sketch text-xl font-bold text-[var(--text-primary)]">
+                      Shared Map
+                    </span>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold text-[var(--text-secondary)]">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" /> Both
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-sky-500" /> You
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-violet-500" /> {friendFirstName}
+                      </span>
+                    </div>
+                  </div>
+
+                  {selectedFriend.shareSettings.showMap ? (
                     <TravelMap
                       destinations={state.destinations}
                       theme={state.settings.theme}
                       zoomPreset="national"
                       showRoutes={false}
-                      heightClass="h-[340px]"
+                      heightClass="h-[320px]"
                       friendVisitedIds={selectedFriend.visitedDestinationIds}
                       friendName={friendFirstName}
                     />
                   ) : (
-                    <div className="larga-elevated rounded-2xl p-12 text-center text-xs text-[var(--text-secondary)]">
-                      <Lock className="w-5 h-5 mx-auto mb-2 text-[var(--text-muted)]" />
+                    <div className="larga-elevated rounded-2xl p-12 text-center text-xs text-[var(--text-secondary)] flex-1 flex flex-col items-center justify-center">
+                      <Lock className="w-5 h-5 mb-2 text-[var(--text-muted)]" />
                       {selectedFriend.name} has disabled shared map visibility.
                     </div>
-                  )
-                ) : activeDiffList.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-[var(--text-muted)]">
-                    No places in this category yet.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1 content-start">
-                    {activeDiffList.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => focusDestinationOnMap(d.id)}
-                        className="larga-elevated rounded-2xl p-3.5 text-left hover:border-[var(--border-strong)] transition-colors flex items-center justify-between gap-2 cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-8 h-8 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
-                            <MapPin className="w-3.5 h-3.5" />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-[var(--text-primary)] truncate">
-                              {d.name}
-                            </div>
-                            <div className="text-[11px] text-[var(--text-muted)] truncate">
-                              {d.province}, {d.country}
-                            </div>
-                          </div>
-                        </div>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           ) : (
