@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScanLine,
   LayoutDashboard,
@@ -23,10 +23,12 @@ import {
   ChevronsUpDown,
   Bell,
   Trash2,
+  Search,
 } from 'lucide-react';
 import type { PageId } from '../../types/larga';
 import { useLarga } from '../../context/LargaContext';
 import { ConfirmDialog } from '../ui/Primitives';
+import { CommandSearch } from './CommandSearch';
 
 const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'scan', label: 'Scan Ticket', icon: <ScanLine className="w-4 h-4" /> },
@@ -68,6 +70,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [confirmClearNotifsOpen, setConfirmClearNotifsOpen] = useState(false);
+  const [commandSearchOpen, setCommandSearchOpen] = useState(false);
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const notifications = state.notifications || [];
   const unreadNotifsCount = notifications.filter((n) => !n.read).length;
@@ -315,6 +330,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Compact Global Command Search Trigger (Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => setCommandSearchOpen(true)}
+              title="Global Search (Ctrl+K)"
+              aria-label="Open global search"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer mr-0.5"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="hidden xl:inline px-1.5 py-0.5 rounded text-[9px] font-mono-code bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                Ctrl K
+              </kbd>
+            </button>
+
             {/* Upper Header Navigation: Friends, Badges, Passport, Settings */}
             <div className="hidden md:flex items-center gap-1.5 mr-1">
               {HEADER_NAV_ITEMS.map((item) => {
@@ -512,6 +542,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           ))}
         </div>
       )}
+
+      {/* Global Ctrl+K Command Search Palette */}
+      <CommandSearch
+        open={commandSearchOpen}
+        onClose={() => setCommandSearchOpen(false)}
+      />
 
       {/* Branded Confirmation Notifier for Clear Notifications */}
       <ConfirmDialog
