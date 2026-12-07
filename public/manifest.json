@@ -1,0 +1,19 @@
+{
+  "name": "Larga — Verified Travel & Ticketing",
+  "short_name": "Larga!",
+  "description": "Scan official transit tickets, map your journeys worldwide, track spending, and seal your travel history into a tamper-proof SHA-256 & Polygon passport.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F7F5",
+  "theme_color": "#0A0A0A",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./larga-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
