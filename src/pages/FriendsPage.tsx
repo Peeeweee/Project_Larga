@@ -10,9 +10,10 @@ import {
   MapPin,
   Trash2,
   ArrowUpRight,
+  Pencil,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
-import type { TransportMode } from '../types/larga';
+import type { SharedTrip, TransportMode } from '../types/larga';
 import { TravelMap } from '../components/map/TravelMap';
 import {
   ConfirmDialog,
@@ -38,6 +39,8 @@ export const FriendsPage: React.FC = () => {
     acceptFriendRequest,
     removeFriend,
     createSharedTrip,
+    updateSharedTrip,
+    deleteSharedTrip,
     focusDestinationOnMap,
     setActivePage,
   } = useLarga();
@@ -56,6 +59,25 @@ export const FriendsPage: React.FC = () => {
     id: string;
     name: string;
   } | null>(null);
+  const [confirmDeclineRequest, setConfirmDeclineRequest] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [editingSharedTrip, setEditingSharedTrip] = useState<SharedTrip | null>(null);
+  const [editStTitle, setEditStTitle] = useState('');
+  const [editStDate, setEditStDate] = useState('');
+  const [editStCost, setEditStCost] = useState('');
+  const [editStNotes, setEditStNotes] = useState('');
+  const [confirmEditSharedOpen, setConfirmEditSharedOpen] = useState(false);
+  const [confirmDeleteShared, setConfirmDeleteShared] = useState<SharedTrip | null>(null);
+
+  const openEditSharedTrip = (st: SharedTrip) => {
+    setEditingSharedTrip(st);
+    setEditStTitle(st.title);
+    setEditStDate(st.date);
+    setEditStCost(String(st.estimatedCostPhp));
+    setEditStNotes(st.notes);
+  };
   const [newFriendName, setNewFriendName] = useState('');
   const [newFriendHandle, setNewFriendHandle] = useState('');
   const [newFriendLoc, setNewFriendLoc] = useState('Davao City');
@@ -237,7 +259,7 @@ export const FriendsPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => removeFriend(req.id)}
+                  onClick={() => setConfirmDeclineRequest({ id: req.id, name: req.name })}
                   className="larga-btn-secondary p-1.5 rounded-full cursor-pointer"
                   title="Decline"
                 >
@@ -595,10 +617,28 @@ export const FriendsPage: React.FC = () => {
                     <h3 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
                       {st.title}
                     </h3>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-bold text-[11px] shrink-0">
-                      <ModeIcon mode={st.mode} className="w-3 h-3" />
-                      {TRANSPORT_MODE_META[st.mode].shortLabel}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-bold text-[11px]">
+                        <ModeIcon mode={st.mode} className="w-3 h-3" />
+                        {TRANSPORT_MODE_META[st.mode].shortLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openEditSharedTrip(st)}
+                        className="p-1.5 rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="Edit shared trip"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteShared(st)}
+                        className="p-1.5 rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                        title="Delete shared trip"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="text-[var(--text-secondary)] flex items-center gap-2 flex-wrap">
                     <span className="inline-flex items-center gap-1">
@@ -810,6 +850,88 @@ export const FriendsPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+      {/* Edit Shared Trip Modal */}
+      <Modal
+        open={Boolean(editingSharedTrip)}
+        onClose={() => setEditingSharedTrip(null)}
+        title="Edit Shared Trip"
+        subtitle={editingSharedTrip?.destinationName}
+        maxWidthClass="max-w-md"
+      >
+        {editingSharedTrip && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setConfirmEditSharedOpen(true);
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                Trip Title
+              </label>
+              <input
+                type="text"
+                required
+                value={editStTitle}
+                onChange={(e) => setEditStTitle(e.target.value)}
+                className="larga-input w-full px-3 py-2.5 rounded-xl"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                  Target Date
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editStDate}
+                  onChange={(e) => setEditStDate(e.target.value)}
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                  Est. Cost (₱)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editStCost}
+                  onChange={(e) => setEditStCost(e.target.value)}
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Notes</label>
+              <textarea
+                rows={2}
+                value={editStNotes}
+                onChange={(e) => setEditStNotes(e.target.value)}
+                className="larga-input w-full px-3 py-2.5 rounded-xl"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingSharedTrip(null)}
+                className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
       {/* Confirm Remove Friend Dialog */}
       <ConfirmDialog
         open={Boolean(confirmRemoveFriend)}
@@ -817,6 +939,7 @@ export const FriendsPage: React.FC = () => {
         onConfirm={() => {
           if (confirmRemoveFriend) removeFriend(confirmRemoveFriend.id);
         }}
+        actionType="delete"
         title="Remove Friend?"
         description={
           confirmRemoveFriend
@@ -824,6 +947,74 @@ export const FriendsPage: React.FC = () => {
             : ''
         }
         confirmLabel="Yes, Remove"
+      />
+
+      {/* Confirm Decline Friend Request Dialog */}
+      <ConfirmDialog
+        open={Boolean(confirmDeclineRequest)}
+        onClose={() => setConfirmDeclineRequest(null)}
+        onConfirm={() => {
+          if (confirmDeclineRequest) removeFriend(confirmDeclineRequest.id);
+        }}
+        actionType="delete"
+        badge="DECLINE REQUEST"
+        title="Decline Friend Request?"
+        description={
+          confirmDeclineRequest
+            ? `Decline the connection request from ${confirmDeclineRequest.name}?`
+            : ''
+        }
+        confirmLabel="Yes, Decline"
+      />
+
+      {/* Confirm Edit Shared Trip Dialog */}
+      <ConfirmDialog
+        open={confirmEditSharedOpen && Boolean(editingSharedTrip)}
+        onClose={() => setConfirmEditSharedOpen(false)}
+        onConfirm={() => {
+          if (!editingSharedTrip) return;
+          updateSharedTrip(editingSharedTrip.id, {
+            title: editStTitle.trim() || editingSharedTrip.title,
+            date: editStDate,
+            estimatedCostPhp: Math.max(0, Number(editStCost) || 0),
+            notes: editStNotes.trim(),
+          });
+          setEditingSharedTrip(null);
+        }}
+        actionType="edit"
+        title="Save Shared Trip Changes?"
+        description="Update this shared trip's title, schedule, and estimated cost for your travel squad."
+        confirmLabel="Yes, Save Changes"
+        details={
+          editingSharedTrip
+            ? [
+                { label: 'Title', value: editStTitle.trim() || editingSharedTrip.title },
+                { label: 'Date', value: formatShortDate(editStDate) },
+              ]
+            : undefined
+        }
+      />
+
+      {/* Confirm Delete Shared Trip Dialog */}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteShared)}
+        onClose={() => setConfirmDeleteShared(null)}
+        onConfirm={() => {
+          if (confirmDeleteShared) deleteSharedTrip(confirmDeleteShared.id);
+        }}
+        actionType="delete"
+        badge="DELETE SHARED TRIP"
+        title="Delete Shared Trip?"
+        description="This will permanently remove this shared trip plan from your Friends tab."
+        confirmLabel="Yes, Delete Trip"
+        details={
+          confirmDeleteShared
+            ? [
+                { label: 'Trip', value: confirmDeleteShared.title },
+                { label: 'Destination', value: confirmDeleteShared.destinationName },
+              ]
+            : undefined
+        }
       />
     </div>
   );
