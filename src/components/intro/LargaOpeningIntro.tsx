@@ -103,7 +103,7 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
   return (
     <>
       <div
-        className={`fixed inset-0 z-[2000] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-between overflow-hidden transition-opacity duration-500 ${
+        className={`fixed inset-0 z-[2000] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-between overflow-y-auto overflow-x-hidden transition-opacity duration-500 ${
           exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
         }`}
         style={{
@@ -249,7 +249,7 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
                 </div>
                 <svg
                   viewBox="0 0 820 310"
-                  className="w-full h-56 sm:h-68 text-[var(--text-primary)]"
+                  className="w-full h-40 sm:h-64 text-[var(--text-primary)]"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
                 >
@@ -541,7 +541,7 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
                 </div>
                 <svg
                   viewBox="0 0 820 310"
-                  className="w-full h-56 sm:h-68 text-[var(--text-primary)]"
+                  className="w-full h-40 sm:h-64 text-[var(--text-primary)]"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
                 >
@@ -695,10 +695,10 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
           {scene === 3 && (
             <div key="scene-3" className="larga-anim-enter space-y-4 text-center">
               <div className="larga-surface rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center gap-5 relative overflow-hidden">
-                <div className="w-full max-w-xl grid grid-cols-12 rounded-2xl border-2 border-[var(--border-strong)] bg-[var(--bg-elevated)] text-left relative overflow-hidden shadow-[5px_6px_0px_var(--border-hairline)]">
+                <div className="w-full max-w-xl grid grid-cols-1 sm:grid-cols-12 rounded-2xl border-2 border-[var(--border-strong)] bg-[var(--bg-elevated)] text-left relative overflow-hidden shadow-[5px_6px_0px_var(--border-hairline)]">
                   <div className="larga-anim-scan absolute inset-x-0 top-0 h-1 bg-[var(--text-primary)] z-20 pointer-events-none" />
 
-                  <div className="col-span-8 p-4 sm:p-5 border-r-2 border-dashed border-[var(--border-strong)]/45 space-y-3">
+                  <div className="sm:col-span-8 p-4 sm:p-5 border-b-2 sm:border-b-0 sm:border-r-2 border-dashed border-[var(--border-strong)]/45 space-y-3">
                     <div className="flex items-center justify-between text-[9px] font-mono-code text-[var(--text-muted)] uppercase">
                       <span>LARGA OFFICIAL PASS</span>
                       <span>SEAT 14A · GATE B2</span>
@@ -723,7 +723,7 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
                     </div>
                   </div>
 
-                  <div className="col-span-4 p-4 flex flex-col items-center justify-between bg-[var(--bg-surface)] text-center">
+                  <div className="sm:col-span-4 p-3 sm:p-4 flex sm:flex-col items-center justify-between bg-[var(--bg-surface)] text-center gap-2">
                     <span className="text-[8px] font-mono-code font-bold uppercase tracking-wider text-[var(--text-muted)]">
                       QR STAMP
                     </span>
@@ -844,8 +844,8 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
                 <span>HOPPER</span>
               </div>
 
-              <div className="relative z-10 flex flex-col items-center text-center space-y-4 py-1">
-                <div className="relative w-36 h-36 flex items-center justify-center">
+              <div className="relative z-10 flex flex-col items-center text-center space-y-3 sm:space-y-4 py-1">
+                <div className="relative w-24 h-24 sm:w-36 sm:h-36 flex items-center justify-center">
                   <svg
                     viewBox="0 0 160 160"
                     className="larga-anim-spin absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-45"
@@ -865,13 +865,13 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
                     <circle cx="80" cy="80" r="64" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 5" />
                     <path d="M80 12 L84 20 L80 18 L76 20 Z" fill="currentColor" />
                   </svg>
-                  <div className="w-24 h-24 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[3px] border-[var(--border-strong)] shadow-[4px_6px_0px_var(--border-hairline)] flex items-center justify-center font-sketch font-bold text-5xl leading-none">
+                  <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[3px] border-[var(--border-strong)] shadow-[4px_6px_0px_var(--border-hairline)] flex items-center justify-center font-sketch font-bold text-3xl sm:text-5xl leading-none">
                     L!
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <h1 className="font-sketch text-6xl sm:text-7xl font-bold tracking-tight leading-none">
+                  <h1 className="font-sketch text-5xl sm:text-7xl font-bold tracking-tight leading-none">
                     <span className="ink-highlight">Larga!</span>
                   </h1>
                   <p className="text-xs sm:text-sm text-[var(--text-secondary)] max-w-md mx-auto">

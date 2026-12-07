@@ -105,9 +105,9 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
       }}
     >
       {/* Minimal Branded Top Bar */}
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur">
+      <header className="h-15 sm:h-16 px-3.5 sm:px-8 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur sticky top-0 z-20">
         <div data-larga-logo-target="true" className="inline-flex">
-          <LargaLogo size="md" />
+          <LargaLogo size="sm" />
         </div>
 
         <div className="flex items-center gap-2">
@@ -134,8 +134,8 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
       </header>
 
       {/* Main Passport-Cover Auth Spread */}
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-5xl larga-surface rounded-3xl relative overflow-hidden p-5 sm:p-8">
+      <main className="flex-1 flex items-start sm:items-center justify-center p-3 sm:p-8">
+        <div className="w-full max-w-5xl larga-surface rounded-3xl relative overflow-hidden p-4 sm:p-8">
           {/* Double Hairline Passport Border + Corner Registration Crop Marks */}
           <div className="pointer-events-none absolute inset-3 rounded-2xl border border-[var(--border-hairline)]" />
           <div className="pointer-events-none absolute top-5 left-5 w-4 h-4 border-t-2 border-l-2 border-[var(--border-strong)] opacity-55" />
@@ -161,9 +161,9 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-0 items-stretch">
             {/* LEFT (5 cols): Ornate Larga! Passport Cover Emblem + Saved Device Accounts */}
-            <div className="lg:col-span-5 lg:pr-7 lg:border-r-2 lg:border-dashed lg:border-[var(--border-hairline)] flex flex-col justify-between gap-6">
+            <div className="lg:col-span-5 pb-6 lg:pb-0 border-b-2 lg:border-b-0 lg:pr-7 lg:border-r-2 border-dashed border-[var(--border-hairline)] flex flex-col justify-between gap-4 sm:gap-6">
               {/* Top Mini Corner Stamps */}
-              <div className="flex items-start justify-between gap-2">
+              <div className="hidden sm:flex items-start justify-between gap-2">
                 <div className="w-16 h-16 rounded-full border-[1.5px] border-dashed border-[var(--border-strong)]/55 flex flex-col items-center justify-center text-[8px] font-mono-code font-bold uppercase tracking-wider text-[var(--text-secondary)] -rotate-12 bg-[var(--bg-surface)]">
                   <span>DAVAO</span>
                   <span className="text-[7px] opacity-75">★ PH ★</span>
@@ -180,7 +180,7 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
 
               {/* Center Astrolabe Compass L! Crest + Larga! Title */}
               <div className="flex flex-col items-center text-center space-y-3.5 py-1">
-                <div className="relative w-28 h-28 flex items-center justify-center">
+                <div className="relative w-20 h-20 sm:w-28 sm:h-28 flex items-center justify-center">
                   <svg
                     viewBox="0 0 160 160"
                     className="animate-[spin_22s_linear_infinite] absolute inset-0 w-full h-full text-[var(--text-primary)] opacity-45"
@@ -199,13 +199,13 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
                     <circle cx="80" cy="154" r="3.5" fill="currentColor" />
                     <circle cx="6" cy="80" r="2.5" fill="currentColor" />
                   </svg>
-                  <div className="w-20 h-20 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[3px] border-[var(--border-strong)] shadow-[3px_5px_0px_var(--border-hairline)] flex items-center justify-center font-sketch font-bold text-4xl leading-none">
+                  <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[3px] border-[var(--border-strong)] shadow-[3px_5px_0px_var(--border-hairline)] flex items-center justify-center font-sketch font-bold text-2xl sm:text-4xl leading-none">
                     L!
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <h1 className="font-sketch text-5xl font-bold tracking-tight leading-none">
+                  <h1 className="font-sketch text-4xl sm:text-5xl font-bold tracking-tight leading-none">
                     <span className="ink-highlight">Larga!</span>
                   </h1>
                   <p className="text-xs text-[var(--text-secondary)] max-w-xs mx-auto leading-relaxed">
@@ -254,8 +254,16 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
                           className="w-full p-2 rounded-xl border border-[var(--border-hairline)] hover:border-[var(--border-strong)] bg-[var(--bg-surface)] flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-8 h-8 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)] flex items-center justify-center text-[11px] font-bold shrink-0">
-                              {acct.avatarInitials}
+                            <div className="w-8 h-8 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)] flex items-center justify-center text-[11px] font-bold shrink-0 overflow-hidden">
+                              {acct.avatarUrl ? (
+                                <img
+                                  src={acct.avatarUrl}
+                                  alt={acct.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                acct.avatarInitials
+                              )}
                             </div>
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-[var(--text-primary)] truncate flex items-center gap-1.5">
