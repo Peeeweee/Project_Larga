@@ -564,9 +564,9 @@ export const ExplorePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Floating Slide-Over Inspector Card (Right Side — Collapsible) */}
+        {/* Floating Slide-Over Inspector Card (Right Side — Collapsible, clears zoom controls) */}
         {(selectedDestination || customPin) && (
-          <div className="absolute top-3.5 right-3.5 bottom-14 w-[calc(100%-1.75rem)] sm:w-[340px] z-[400] larga-surface rounded-2xl p-4 overflow-y-auto flex flex-col justify-between gap-4">
+          <div className="absolute top-3.5 right-3.5 bottom-24 w-[calc(100%-1.75rem)] sm:w-[340px] z-[400] larga-surface rounded-2xl p-4 overflow-y-auto flex flex-col justify-between gap-4">
             {selectedDestination ? (
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-2 pb-3 border-b border-[var(--border-hairline)]">
