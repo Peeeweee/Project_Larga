@@ -108,6 +108,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <div className="h-15 px-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)]">
         <button
           type="button"
+          data-larga-logo-target="true"
           onClick={() => handleSelectPage('scan')}
           className="flex-1 flex items-center text-left cursor-pointer"
         >

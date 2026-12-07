@@ -94,7 +94,9 @@ export const AuthPage: React.FC<{ onReplayIntro?: () => void }> = ({ onReplayInt
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
       {/* Minimal Branded Top Bar */}
       <header className="h-16 px-5 sm:px-8 flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <LargaLogo size="md" animated />
+        <div data-larga-logo-target="true" className="inline-flex">
+          <LargaLogo size="md" animated />
+        </div>
 
         <div className="flex items-center gap-2">
           {onReplayIntro && (

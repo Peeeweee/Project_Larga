@@ -27,13 +27,35 @@ interface LargaOpeningIntroProps {
 export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }) => {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [exiting, setExiting] = useState(false);
+  const [dockTarget, setDockTarget] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [dockFlying, setDockFlying] = useState(false);
 
   const triggerExit = () => {
     if (exiting) return;
+    // Measure the live corner Larga! logo underneath the overlay for pixel-perfect docking
+    const targetEl = document.querySelector<HTMLElement>('[data-larga-logo-target="true"]');
+    const rect = targetEl?.getBoundingClientRect();
+    const hasValidRect = rect && rect.width > 20 && rect.height > 15;
+    setDockTarget(
+      hasValidRect
+        ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+        : { left: 12, top: 10, width: 200, height: 40 }
+    );
     setExiting(true);
+    // Start the spring flight on the very next animation frame
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setDockFlying(true);
+      });
+    });
     window.setTimeout(() => {
       onFinish();
-    }, 380);
+    }, 760);
   };
 
   useEffect(() => {
@@ -79,16 +101,17 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
   ];
 
   return (
-    <div
-      className={`fixed inset-0 z-[2000] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-between overflow-hidden transition-opacity duration-350 ${
-        exiting ? 'opacity-0' : 'opacity-100'
-      }`}
-      style={{
-        backgroundImage:
-          'radial-gradient(color-mix(in srgb, var(--text-primary) 9%, transparent) 1px, transparent 1px)',
-        backgroundSize: '20px 20px',
-      }}
-    >
+    <>
+      <div
+        className={`fixed inset-0 z-[2000] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-between overflow-hidden transition-opacity duration-500 ${
+          exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+        style={{
+          backgroundImage:
+            'radial-gradient(color-mix(in srgb, var(--text-primary) 9%, transparent) 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+        }}
+      >
       <style>{`
         @keyframes larga-drive-right {
           0% { transform: translateX(-250px); }
@@ -924,5 +947,28 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
         </div>
       </div>
     </div>
+
+      {/* Shared-Element Logo Flight: glides from center straight into the corner Larga! logo */}
+      {exiting && dockTarget && (
+        <div
+          aria-hidden="true"
+          className="fixed z-[2100] pointer-events-none"
+          style={{
+            left: dockFlying ? `${dockTarget.left}px` : '50%',
+            top: dockFlying ? `${dockTarget.top}px` : '50%',
+            width: dockFlying ? `${dockTarget.width}px` : '280px',
+            height: dockFlying ? `${dockTarget.height}px` : '62px',
+            transform: dockFlying
+              ? 'translate3d(0, 0, 0) scale(1)'
+              : 'translate3d(-50%, -50%, 0) scale(1.18)',
+            opacity: dockFlying ? 1 : 0.96,
+            transition:
+              'left 680ms cubic-bezier(0.22, 1, 0.36, 1), top 680ms cubic-bezier(0.22, 1, 0.36, 1), width 680ms cubic-bezier(0.22, 1, 0.36, 1), height 680ms cubic-bezier(0.22, 1, 0.36, 1), transform 680ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          <LargaLogo size="sidebar" />
+        </div>
+      )}
+    </>
   );
 };
