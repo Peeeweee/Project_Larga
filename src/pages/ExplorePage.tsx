@@ -59,6 +59,7 @@ export const ExplorePage: React.FC = () => {
   const [layerStyle, setLayerStyle] = useState<MapLayerStyle>('ink');
   const [statusFilter, setStatusFilter] = useState<'all' | 'visited' | 'unexplored' | 'wishlist'>('all');
   const [showRoutes, setShowRoutes] = useState(true);
+  const [pinDropMode, setPinDropMode] = useState(false);
 
   // Global street & place search (OpenStreetMap Nominatim — 100% free, whole world)
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,8 +75,8 @@ export const ExplorePage: React.FC = () => {
     }) | null
   >(null);
 
-  /** Reverse-geocodes any dropped coordinate on Earth via fast free Photon API */
-  const inspectCoordinates = async (lat: number, lng: number, zoom = 17) => {
+  /** Reverse-geocodes any dropped coordinate on Earth via fast free Photon + BigDataCloud English APIs */
+  const inspectCoordinates = async (lat: number, lng: number, shouldFly = false, zoom = 16) => {
     setSelectedId(null);
     setCustomPin({
       lat,
@@ -83,6 +84,7 @@ export const ExplorePage: React.FC = () => {
       label: 'Scanning coordinates...',
       address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
       zoom,
+      shouldFly,
       resolving: true,
     });
 
@@ -115,6 +117,7 @@ export const ExplorePage: React.FC = () => {
             city: p.city || p.county || p.state || primary,
             country: p.country || 'World',
             zoom,
+            shouldFly: false,
             resolving: false,
           });
           return;
@@ -140,6 +143,7 @@ export const ExplorePage: React.FC = () => {
           city: bdc.city || bdc.principalSubdivision || primary,
           country: bdc.countryName || 'World',
           zoom,
+          shouldFly: false,
           resolving: false,
         });
         return;
@@ -156,6 +160,7 @@ export const ExplorePage: React.FC = () => {
       city: 'Custom Location',
       country: 'World',
       zoom,
+      shouldFly: false,
       resolving: false,
     });
   };
@@ -282,7 +287,7 @@ export const ExplorePage: React.FC = () => {
   const handleSelectGlobalResult = (item: GlobalPlaceResult) => {
     setSearchFocused(false);
     if (item.id.startsWith('coord-')) {
-      void inspectCoordinates(item.lat, item.lng, 17);
+      void inspectCoordinates(item.lat, item.lng, true, 16);
       return;
     }
     setSelectedId(null);
@@ -293,7 +298,8 @@ export const ExplorePage: React.FC = () => {
       address: item.subtitle,
       city: item.city || item.state || item.name,
       country: item.country || 'World',
-      zoom: item.street ? 17 : 15,
+      zoom: item.street ? 16 : 13,
+      shouldFly: true,
       resolving: false,
     });
   };
@@ -379,8 +385,10 @@ export const ExplorePage: React.FC = () => {
           showRoutes={showRoutes}
           heightClass="h-full"
           customFocusPin={customPin}
+          pinDropMode={pinDropMode}
           onMapClickCoordinate={(lat, lng) => {
-            void inspectCoordinates(lat, lng, 17);
+            void inspectCoordinates(lat, lng, false);
+            setPinDropMode(false);
           }}
         />
 
@@ -513,6 +521,19 @@ export const ExplorePage: React.FC = () => {
             >
               <Layers className="w-3 h-3" />
               Routes
+            </button>
+            <button
+              type="button"
+              onClick={() => setPinDropMode((v) => !v)}
+              title="Click to toggle Pin Drop mode (or right-click anywhere on the map)"
+              className={`px-3 py-1 rounded-full text-[11px] font-bold border-[1.5px] inline-flex items-center gap-1 cursor-pointer ${
+                pinDropMode
+                  ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]'
+              }`}
+            >
+              <MapPin className="w-3 h-3" />
+              {pinDropMode ? 'Click map to drop pin...' : 'Drop Pin'}
             </button>
           </div>
         </div>

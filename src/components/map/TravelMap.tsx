@@ -18,6 +18,8 @@ export interface CustomFocusPin {
   lng: number;
   label: string;
   zoom?: number;
+  /** If true, flies camera to the pin (used for Search results). Dropped pins stay at current zoom. */
+  shouldFly?: boolean;
 }
 
 interface TravelMapProps {
@@ -32,8 +34,9 @@ interface TravelMapProps {
   heightClass?: string;
   /** Optional custom searched street/place pin anywhere in the world */
   customFocusPin?: CustomFocusPin | null;
-  /** Optional click-on-map handler to inspect any coordinate/street */
+  /** Optional click-on-map handler (only fires when pinDropMode is enabled or on right-click) */
   onMapClickCoordinate?: (lat: number, lng: number) => void;
+  pinDropMode?: boolean;
   /** Optional friend visited IDs for social comparison overlay */
   friendVisitedIds?: string[];
   friendName?: string;
@@ -51,6 +54,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
   heightClass = 'h-[480px]',
   customFocusPin = null,
   onMapClickCoordinate,
+  pinDropMode = false,
   friendVisitedIds,
   friendName,
 }) => {
@@ -90,18 +94,28 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     };
   }, []);
 
-  // Wire map click coordinate inspection
+  // Wire map click (only when Pin Drop mode is ON) + right-click anywhere to drop a pin smoothly
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !onMapClickCoordinate) return;
-    const handler = (e: L.LeafletMouseEvent) => {
+
+    const clickHandler = (e: L.LeafletMouseEvent) => {
+      if (pinDropMode) {
+        onMapClickCoordinate(e.latlng.lat, e.latlng.lng);
+      }
+    };
+    const contextHandler = (e: L.LeafletMouseEvent) => {
+      e.originalEvent.preventDefault();
       onMapClickCoordinate(e.latlng.lat, e.latlng.lng);
     };
-    map.on('click', handler);
+
+    map.on('click', clickHandler);
+    map.on('contextmenu', contextHandler);
     return () => {
-      map.off('click', handler);
+      map.off('click', clickHandler);
+      map.off('contextmenu', contextHandler);
     };
-  }, [onMapClickCoordinate]);
+  }, [onMapClickCoordinate, pinDropMode]);
 
   // Update tile layer on theme or layerStyle change (100% free, zero API keys, English/Romanized labels worldwide)
   useEffect(() => {
@@ -158,7 +172,7 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     }
   }, [selectedDestinationId, destinations]);
 
-  // Fly to custom searched street / place anywhere on Earth
+  // Render custom searched or dropped pin (only flies camera when shouldFly is true)
   useEffect(() => {
     const map = mapRef.current;
     const layer = customPinLayerRef.current;
@@ -166,11 +180,13 @@ export const TravelMap: React.FC<TravelMapProps> = ({
     layer.clearLayers();
 
     if (customFocusPin) {
-      map.flyTo(
-        [customFocusPin.lat, customFocusPin.lng],
-        customFocusPin.zoom ?? 16,
-        { duration: 0.8 }
-      );
+      if (customFocusPin.shouldFly) {
+        map.flyTo(
+          [customFocusPin.lat, customFocusPin.lng],
+          customFocusPin.zoom ?? 15,
+          { duration: 0.75 }
+        );
+      }
       const pin = L.circleMarker([customFocusPin.lat, customFocusPin.lng], {
         radius: 9,
         fillColor: '#141414',
