@@ -617,6 +617,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   username: patch.username ?? a.username,
                   homeCity: patch.homeCity ?? a.homeCity,
                   avatarInitials: patch.avatarInitials ?? a.avatarInitials,
+                  avatarUrl: patch.avatarUrl !== undefined ? patch.avatarUrl : a.avatarUrl,
                   walletAddress: patch.walletAddress ?? a.walletAddress,
                 }
               : a

@@ -227,6 +227,7 @@ export interface UserProfile {
   bio: string;
   homeCity: string;
   avatarInitials: string;
+  avatarUrl?: string;
   walletAddress: string;
   walletConnected: boolean;
   walletNetwork: string;

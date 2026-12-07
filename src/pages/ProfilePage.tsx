@@ -16,6 +16,8 @@ import {
   Search,
   FlaskConical,
   Upload,
+  Camera,
+  X,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import { ACHIEVEMENT_DEFS } from '../data/seedData';
@@ -23,6 +25,7 @@ import { ConfirmDialog, Modal } from '../components/ui/Primitives';
 import { formatDistance, formatShortDate, TRANSPORT_MODE_META } from '../utils/format';
 import { verifyLedgerIntegrity, type ChainAuditReport } from '../utils/blockchain';
 import { isWeb3WalletAvailable, signWithPolygonWallet } from '../utils/polygonClient';
+import { compressAvatarFile } from '../utils/accounts';
 
 export const ProfilePage: React.FC = () => {
   const {
@@ -40,6 +43,21 @@ export const ProfilePage: React.FC = () => {
   const [username, setUsername] = useState(state.profile.username);
   const [homeCity, setHomeCity] = useState(state.profile.homeCity);
   const [bio, setBio] = useState(state.profile.bio);
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(state.profile.avatarUrl);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleAvatarUpload = async (file: File) => {
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      setAvatarUrl(dataUrl);
+    } catch {
+      pushToast({
+        title: 'Could not load photo',
+        description: 'Please choose a valid JPG, PNG, or WebP image.',
+        variant: 'warning',
+      });
+    }
+  };
 
   const [auditReport, setAuditReport] = useState<ChainAuditReport | null>(null);
   const [isTamperDemo, setIsTamperDemo] = useState(false);
@@ -83,6 +101,7 @@ export const ProfilePage: React.FC = () => {
       homeCity: homeCity.trim(),
       bio: bio.trim(),
       avatarInitials: initials || state.profile.avatarInitials,
+      avatarUrl: avatarUrl || undefined,
     });
     setEditOpen(false);
   };
@@ -318,8 +337,16 @@ export const ProfilePage: React.FC = () => {
       <div className="rounded-3xl p-6 sm:p-7 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         <div className="lg:col-span-8 space-y-4">
           <div className="flex items-start gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] flex items-center justify-center text-xl font-extrabold shrink-0">
-              {state.profile.avatarInitials}
+            <div className="w-16 h-16 rounded-2xl bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] flex items-center justify-center text-xl font-extrabold shrink-0 overflow-hidden border-2 border-current/25">
+              {state.profile.avatarUrl ? (
+                <img
+                  src={state.profile.avatarUrl}
+                  alt={state.profile.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                state.profile.avatarInitials
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -627,9 +654,52 @@ export const ProfilePage: React.FC = () => {
         open={editOpen}
         onClose={() => setEditOpen(false)}
         title="Edit Traveler Profile"
-        subtitle="Update your display name, home city, and passport biography."
+        subtitle="Update your profile photo, display name, home city, and passport biography."
       >
         <form onSubmit={handleSaveProfile} className="space-y-3.5 text-xs">
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleAvatarUpload(file);
+              e.target.value = '';
+            }}
+          />
+          <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
+            <div className="w-14 h-14 rounded-2xl bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center font-sketch text-xl font-bold overflow-hidden shrink-0">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="Profile preview" className="w-full h-full object-cover" />
+              ) : (
+                state.profile.avatarInitials
+              )}
+            </div>
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="font-bold text-[var(--text-primary)]">Profile Photo</div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="larga-btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  {avatarUrl ? 'Change Photo' : 'Upload Photo'}
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarUrl(undefined)}
+                    className="larga-btn-secondary px-2.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
           <div>
             <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Full Name</label>
             <input
