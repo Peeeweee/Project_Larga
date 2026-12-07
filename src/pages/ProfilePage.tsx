@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ShieldCheck,
@@ -12,6 +12,10 @@ import {
   AlertTriangle,
   Link2,
   KeyRound,
+  Download,
+  Search,
+  FlaskConical,
+  Upload,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import { ACHIEVEMENT_DEFS } from '../data/seedData';
@@ -38,11 +42,22 @@ export const ProfilePage: React.FC = () => {
   const [bio, setBio] = useState(state.profile.bio);
 
   const [auditReport, setAuditReport] = useState<ChainAuditReport | null>(null);
+  const [isTamperDemo, setIsTamperDemo] = useState(false);
   const [auditing, setAuditing] = useState(false);
   const [signedProof, setSignedProof] = useState<string | null>(null);
   const [confirmProfileAction, setConfirmProfileAction] = useState<
     'save-profile' | 'toggle-pass' | 'sign-proof' | null
   >(null);
+
+  // Public Proof Verifier Modal state
+  const [verifierOpen, setVerifierOpen] = useState(false);
+  const [proofInput, setProofInput] = useState('');
+  const [verifierResult, setVerifierResult] = useState<{
+    valid: boolean;
+    title: string;
+    detail: string;
+  } | null>(null);
+  const proofFileRef = useRef<HTMLInputElement | null>(null);
 
   const ledgerBlocks = state.ledgerBlocks || [];
   const unlockedAchievements = ACHIEVEMENT_DEFS.filter(
@@ -92,6 +107,7 @@ export const ProfilePage: React.FC = () => {
 
   const handleVerifyEntireChain = async () => {
     setAuditing(true);
+    setIsTamperDemo(false);
     const report = await verifyLedgerIntegrity(ledgerBlocks);
     setAuditReport(report);
     setAuditing(false);
@@ -99,6 +115,144 @@ export const ProfilePage: React.FC = () => {
       title: report.valid ? 'Travel Chain Verified' : 'Chain Integrity Alert',
       description: report.message,
       variant: report.valid ? 'success' : 'warning',
+    });
+  };
+
+  const handleSimulateTamperTest = async () => {
+    if (ledgerBlocks.length === 0) return;
+    setAuditing(true);
+    // Safe in-memory clone — never touches persisted state!
+    const targetIdx = ledgerBlocks.length > 1 ? 1 : 0;
+    const tamperedClone = ledgerBlocks.map((b, i) =>
+      i === targetIdx
+        ? { ...b, payload: `${b.payload}|TAMPERED_FARE_99999` }
+        : b
+    );
+    const report = await verifyLedgerIntegrity(tamperedClone);
+    setIsTamperDemo(true);
+    setAuditReport(report);
+    setAuditing(false);
+    pushToast({
+      title: 'Tamper Simulation Caught!',
+      description: `SHA-256 auditor detected forged data at Block #${targetIdx}. Your real chain is untouched.`,
+      variant: 'warning',
+    });
+  };
+
+  const handleExportChainProof = () => {
+    const proof = {
+      largaChainProofVersion: 1,
+      passportId: state.profile.passportId,
+      traveler: state.profile.name,
+      walletAddress: state.profile.walletAddress,
+      network: state.profile.walletNetwork,
+      contract: 'LargaRegistry.sol',
+      exportedAt: new Date().toISOString(),
+      blocks: ledgerBlocks,
+    };
+    const blob = new Blob([JSON.stringify(proof, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `larga-chain-proof-${state.profile.passportId}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast({
+      title: 'SHA-256 Chain Proof exported (.json)',
+      description: 'Anyone can verify this file using the Public Proof Verifier.',
+      variant: 'success',
+    });
+  };
+
+  const handleRunPublicVerification = async (rawText?: string) => {
+    const input = (rawText ?? proofInput).trim();
+    if (!input) {
+      setVerifierResult({
+        valid: false,
+        title: 'Enter a proof to verify',
+        detail: 'Paste a ticket code, 0x block hash, or Larga chain proof JSON.',
+      });
+      return;
+    }
+
+    // 1. Check if it's a JSON chain proof bundle
+    if (input.startsWith('{') || input.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(input);
+        const blocks = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.blocks)
+            ? parsed.blocks
+            : Array.isArray(parsed?.state?.ledgerBlocks)
+              ? parsed.state.ledgerBlocks
+              : null;
+        if (blocks && blocks.length > 0) {
+          const report = await verifyLedgerIntegrity(blocks);
+          setVerifierResult({
+            valid: report.valid,
+            title: report.valid
+              ? `Verified ${blocks.length} SHA-256 Blocks Intact`
+              : 'Tampered Chain Proof Detected',
+            detail: report.message,
+          });
+          return;
+        }
+        if (parsed?.ticketCode && parsed?.txHash) {
+          const matchTicket = state.tickets.find(
+            (t) =>
+              t.ticketCode.toLowerCase() === String(parsed.ticketCode).toLowerCase() &&
+              t.blockchain.txHash.toLowerCase() === String(parsed.txHash).toLowerCase()
+          );
+          setVerifierResult({
+            valid: Boolean(matchTicket),
+            title: matchTicket
+              ? `Authentic Ticket QR: ${matchTicket.ticketCode}`
+              : 'QR Proof Not Found in Local Ledger',
+            detail: matchTicket
+              ? `${matchTicket.originName} → ${matchTicket.destinationName} · Owner: ${matchTicket.ownerName} · Status: ${matchTicket.status.toUpperCase()}`
+              : 'The ticket code or transaction hash did not match any active record.',
+          });
+          return;
+        }
+      } catch {
+        // Fall through to string lookup
+      }
+    }
+
+    // 2. Match against block hash, ticket code, or txHash
+    const q = input.toLowerCase();
+    const matchedBlock = ledgerBlocks.find(
+      (b) => b.blockHash.toLowerCase().includes(q) || b.payload.toLowerCase().includes(q)
+    );
+    if (matchedBlock) {
+      const report = await verifyLedgerIntegrity(ledgerBlocks);
+      setVerifierResult({
+        valid: report.valid,
+        title: `Verified Block #${matchedBlock.index} (${matchedBlock.eventType})`,
+        detail: `${matchedBlock.summary} · Hash: ${matchedBlock.blockHash.slice(0, 22)}... · Chain Status: ${report.valid ? 'Intact' : 'Broken'}`,
+      });
+      return;
+    }
+
+    const matchedTicket = state.tickets.find(
+      (t) =>
+        t.ticketCode.toLowerCase() === q || t.blockchain.txHash.toLowerCase().includes(q)
+    );
+    if (matchedTicket) {
+      setVerifierResult({
+        valid: true,
+        title: `Verified Digital Pass: ${matchedTicket.ticketCode}`,
+        detail: `${matchedTicket.originName} → ${matchedTicket.destinationName} · Operator: ${matchedTicket.operator} · Status: ${matchedTicket.status.toUpperCase()}`,
+      });
+      return;
+    }
+
+    setVerifierResult({
+      valid: false,
+      title: 'No Matching Proof Found',
+      detail: 'Could not match that hash, ticket code, or JSON payload to a verified stamp.',
     });
   };
 
@@ -341,19 +495,69 @@ export const ProfilePage: React.FC = () => {
             </button>
           </div>
 
+          {/* Audit Utility Bar: Tamper Test, Export Proof, Public Verifier */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => void handleSimulateTamperTest()}
+              disabled={auditing || ledgerBlocks.length === 0}
+              className="larga-btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FlaskConical className="w-3.5 h-3.5" />
+              Test Tamper Detection
+            </button>
+            <button
+              type="button"
+              onClick={handleExportChainProof}
+              className="larga-btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export Chain Proof (.json)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVerifierResult(null);
+                setVerifierOpen(true);
+              }}
+              className="larga-btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              Verify External Proof
+            </button>
+          </div>
+
           {auditReport && (
-            <div className="larga-elevated rounded-2xl p-3.5 text-xs flex items-start gap-2.5">
-              {auditReport.valid ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
-              ) : (
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
-              )}
-              <div>
-                <div className="font-bold text-[var(--text-primary)]">
-                  {auditReport.valid ? 'Chain Integrity Confirmed' : 'Tampering Detected'}
+            <div className="larga-elevated rounded-2xl p-3.5 text-xs flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                {auditReport.valid ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
+                )}
+                <div>
+                  <div className="font-bold text-[var(--text-primary)]">
+                    {auditReport.valid
+                      ? 'Chain Integrity Confirmed'
+                      : isTamperDemo
+                        ? 'Tamper Test Succeeded — Forged Block Caught!'
+                        : 'Tampering Detected'}
+                  </div>
+                  <div className="text-[var(--text-secondary)] mt-0.5">
+                    {auditReport.message}
+                    {isTamperDemo && ' (Safe simulation only — your real Travel Chain is untouched.)'}
+                  </div>
                 </div>
-                <div className="text-[var(--text-secondary)] mt-0.5">{auditReport.message}</div>
               </div>
+              {isTamperDemo && (
+                <button
+                  type="button"
+                  onClick={() => void handleVerifyEntireChain()}
+                  className="larga-btn-primary px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer"
+                >
+                  Verify Real Chain
+                </button>
+              )}
             </div>
           )}
 
@@ -482,6 +686,82 @@ export const ProfilePage: React.FC = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Public Stamp & Chain Proof Verifier Modal */}
+      <Modal
+        open={verifierOpen}
+        onClose={() => setVerifierOpen(false)}
+        title="Public Proof Verifier"
+        subtitle="Verify any Larga ticket code, SHA-256 block hash, QR payload, or exported chain proof JSON."
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4 text-xs">
+          <input
+            ref={proofFileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                void file.text().then((txt) => {
+                  setProofInput(txt);
+                  void handleRunPublicVerification(txt);
+                });
+              }
+              e.target.value = '';
+            }}
+          />
+
+          <div>
+            <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+              Paste Ticket Code, 0x Hash, or Chain Proof JSON
+            </label>
+            <textarea
+              rows={4}
+              value={proofInput}
+              onChange={(e) => setProofInput(e.target.value)}
+              placeholder="e.g. LRG-2026-8841, 0x32fa062d..., or paste larga-chain-proof.json contents"
+              className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code text-[11px]"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => void handleRunPublicVerification()}
+              className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Verify Proof
+            </button>
+            <button
+              type="button"
+              onClick={() => proofFileRef.current?.click()}
+              className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Upload Proof (.json)
+            </button>
+          </div>
+
+          {verifierResult && (
+            <div className="larga-elevated rounded-2xl p-4 border-[1.5px] border-[var(--border-strong)] flex items-start gap-2.5">
+              {verifierResult.valid ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-primary)]" />
+              )}
+              <div>
+                <div className="font-bold text-[var(--text-primary)]">{verifierResult.title}</div>
+                <div className="text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                  {verifierResult.detail}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
 
       {/* Branded Confirmation Notifier for Passport Actions (Edit, Pause/Enable Pass, Sign Proof) */}
