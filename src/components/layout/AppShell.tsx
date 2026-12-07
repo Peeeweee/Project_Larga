@@ -1,0 +1,238 @@
+import React, { useState } from 'react';
+import {
+  ScanLine,
+  LayoutDashboard,
+  Map as MapIcon,
+  Route,
+  Ticket,
+  BarChart3,
+  Users,
+  Trophy,
+  Compass,
+  UserCircle2,
+  Settings,
+  Menu,
+  X,
+  CheckCircle2,
+  Info,
+  AlertTriangle,
+} from 'lucide-react';
+import type { PageId } from '../../types/larga';
+import { useLarga } from '../../context/LargaContext';
+import { PillToggle } from '../ui/Primitives';
+
+const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
+  { id: 'scan', label: 'Scan Ticket', icon: <ScanLine className="w-4 h-4" /> },
+  { id: 'dashboard', label: 'Home', icon: <LayoutDashboard className="w-4 h-4" /> },
+  { id: 'explore', label: 'Explore', icon: <MapIcon className="w-4 h-4" /> },
+  { id: 'journeys', label: 'My Trips', icon: <Route className="w-4 h-4" /> },
+  { id: 'tickets', label: 'Tickets', icon: <Ticket className="w-4 h-4" /> },
+  { id: 'analytics', label: 'Spending', icon: <BarChart3 className="w-4 h-4" /> },
+  { id: 'friends', label: 'Friends', icon: <Users className="w-4 h-4" /> },
+  { id: 'challenges', label: 'Badges', icon: <Trophy className="w-4 h-4" /> },
+  { id: 'discovery', label: 'Discover', icon: <Compass className="w-4 h-4" /> },
+  { id: 'profile', label: 'Passport', icon: <UserCircle2 className="w-4 h-4" /> },
+  { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
+];
+
+export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { state, activePage, setActivePage, setTheme, toasts, dismissToast } = useLarga();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const activeTicketsCount = state.tickets.filter(
+    (t) => t.status === 'confirmed' || t.status === 'pending'
+  ).length;
+  const pendingFriendsCount = state.friends.filter(
+    (f) => f.status === 'pending_incoming'
+  ).length;
+
+  const currentNav = NAV_ITEMS.find((n) => n.id === activePage) ?? NAV_ITEMS[0];
+
+  const handleSelectPage = (id: PageId) => {
+    setActivePage(id);
+    setMobileOpen(false);
+  };
+
+  const SidebarContent = (
+    <div className="flex flex-col h-full">
+      {/* Brand header in B&W Know-Ta!/MiCrolor! style */}
+      <div className="h-15 px-5 flex items-center justify-between border-b border-[var(--border-hairline)]">
+        <button
+          type="button"
+          onClick={() => handleSelectPage('scan')}
+          className="flex items-center gap-2.5 text-left cursor-pointer"
+        >
+          <div className="w-8 h-8 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] flex items-center justify-center font-sketch font-bold text-lg leading-none">
+            L!
+          </div>
+          <span className="font-sketch text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-none">
+            Larga!
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Navigation with tactile pill active state */}
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+        {NAV_ITEMS.map((item) => {
+          const active = item.id === activePage;
+          const badge =
+            item.id === 'tickets' && activeTicketsCount > 0
+              ? activeTicketsCount
+              : item.id === 'friends' && pendingFriendsCount > 0
+              ? pendingFriendsCount
+              : null;
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectPage(item.id)}
+              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-full text-[13px] font-bold transition-all cursor-pointer ${
+                active
+                  ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] shadow-[2px_2.5px_0px_var(--border-hairline)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] border-2 border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                {item.icon}
+                <span>{item.label}</span>
+              </span>
+              {badge !== null && (
+                <span
+                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold leading-none ${
+                    active
+                      ? 'bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)]'
+                      : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Clean User Footer */}
+      <div className="p-3 border-t border-[var(--border-hairline)]">
+        <button
+          type="button"
+          onClick={() => handleSelectPage('profile')}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[var(--bg-hover)] transition-colors cursor-pointer text-left"
+        >
+          <div className="w-8 h-8 rounded-full bg-[var(--bg-elevated)] border-2 border-[var(--border-strong)] flex items-center justify-center text-xs font-extrabold text-[var(--text-primary)] shrink-0">
+            {state.profile.avatarInitials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+              {state.profile.name}
+            </div>
+            <div className="text-[11px] text-[var(--text-muted)] truncate">
+              {state.profile.username}
+            </div>
+          </div>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 bg-[var(--bg-surface)] border-r-[1.5px] border-[var(--border-strong)] z-30">
+        {SidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden flex">
+          <div className="fixed inset-0 bg-black/45" onClick={() => setMobileOpen(false)} />
+          <aside className="relative w-60 max-w-[80vw] bg-[var(--bg-surface)] border-r-[1.5px] border-[var(--border-strong)] z-50">
+            {SidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col lg:pl-60 min-w-0">
+        {/* Clean Top Header */}
+        <header className="sticky top-0 z-20 h-15 bg-[var(--bg-surface)]/95 backdrop-blur border-b-[1.5px] border-[var(--border-strong)] px-4 sm:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-1.5 rounded-xl border-[1.5px] border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <span className="font-sketch text-xl font-bold text-[var(--text-primary)] truncate">
+              {currentNav.label}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <PillToggle
+              size="sm"
+              value={state.settings.theme}
+              onChange={(val) => setTheme(val)}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+            />
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 px-4 sm:px-8 py-6 sm:py-8 max-w-[1260px] w-full mx-auto">
+          {children}
+        </main>
+      </div>
+
+      {/* Toast Notifications */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)]">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className="larga-surface rounded-2xl p-3.5 flex items-start gap-2.5"
+            >
+              {t.variant === 'success' && (
+                <CheckCircle2 className="w-4 h-4 text-[var(--text-primary)] shrink-0 mt-0.5" />
+              )}
+              {t.variant === 'info' && (
+                <Info className="w-4 h-4 text-[var(--text-primary)] shrink-0 mt-0.5" />
+              )}
+              {(t.variant === 'warning' || t.variant === 'error') && (
+                <AlertTriangle className="w-4 h-4 text-[var(--text-primary)] shrink-0 mt-0.5" />
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-bold text-[var(--text-primary)]">{t.title}</div>
+                {t.description && (
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    {t.description}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => dismissToast(t.id)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
