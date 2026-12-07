@@ -557,12 +557,22 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
         return { ...prev, unlockedAchievementDates: nextDates };
       });
+      newlyUnlocked.forEach((id) => {
+        const def = ACHIEVEMENT_DEFS.find((d) => d.id === id);
+        if (def) {
+          recordChainEvent(
+            'BADGE_STAMPED',
+            `Badge stamped · ${def.title} (${def.badgeCode})`,
+            `BADGE-${def.badgeCode}|${today}`
+          );
+        }
+      });
       if (state.settings.notifications.achievementUnlocks) {
         const firstDef = ACHIEVEMENT_DEFS.find((d) => d.id === newlyUnlocked[0]);
         if (firstDef) {
           pushToast({
             title: `Achievement Unlocked: ${firstDef.title}`,
-            description: `+${firstDef.xp} XP · ${firstDef.description}`,
+            description: `+${firstDef.xp} XP · Stamped onto your SHA-256 Travel Chain.`,
             variant: 'success',
           });
         }
