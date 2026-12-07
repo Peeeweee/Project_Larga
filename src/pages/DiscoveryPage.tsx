@@ -7,17 +7,22 @@ import {
   Trash2,
   Users,
   Sparkles,
+  Compass,
+  Calendar,
+  X,
+  CheckCircle2,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { Destination, DestinationCategory, TransportMode } from '../types/larga';
 import {
   EmptyState,
+  LargaSelect,
   Modal,
-  ModeBadge,
-  PillToggle,
-  SectionHeader,
+  ModeIcon,
 } from '../components/ui/Primitives';
 import { formatMoney, formatShortDate, TRANSPORT_MODE_META } from '../utils/format';
+
+type CollectionTab = 'unexplored' | 'saved' | 'wishlist' | 'budget' | 'friends' | 'all';
 
 export const DiscoveryPage: React.FC = () => {
   const {
@@ -26,14 +31,14 @@ export const DiscoveryPage: React.FC = () => {
     focusDestinationOnMap,
     addPlannedTrip,
     removePlannedTrip,
+    setActivePage,
   } = useLarga();
 
   const [search, setSearch] = useState('');
-  const [preset, setPreset] = useState<'unexplored' | 'budget' | 'friends' | 'wishlist' | 'all'>(
-    'unexplored'
-  );
+  const [collection, setCollection] = useState<CollectionTab>('all');
   const [category, setCategory] = useState<'all' | DestinationCategory>('all');
   const [maxBudget, setMaxBudget] = useState<'all' | '1500' | '3500' | '10000'>('all');
+  const [showPlannedDrawer, setShowPlannedDrawer] = useState(false);
 
   const [planDest, setPlanDest] = useState<Destination | null>(null);
   const [planDate, setPlanDate] = useState('2027-01-20');
@@ -42,13 +47,16 @@ export const DiscoveryPage: React.FC = () => {
 
   const currency = state.settings.currency;
 
+  const savedFromMapCount = state.destinations.filter((d) => d.savedFromExplore).length;
+
   const filtered = useMemo(() => {
     return state.destinations.filter((d) => {
-      if (preset === 'unexplored' && d.visited) return false;
-      if (preset === 'budget' && d.estimatedBudgetPhp > 2000) return false;
-      if (preset === 'friends' && (!d.friendRecommendedBy || d.friendRecommendedBy.length === 0))
+      if (collection === 'unexplored' && d.visited) return false;
+      if (collection === 'saved' && !d.savedFromExplore) return false;
+      if (collection === 'wishlist' && !d.wishlist) return false;
+      if (collection === 'budget' && d.estimatedBudgetPhp > 2000) return false;
+      if (collection === 'friends' && (!d.friendRecommendedBy || d.friendRecommendedBy.length === 0))
         return false;
-      if (preset === 'wishlist' && !d.wishlist) return false;
       if (category !== 'all' && d.category !== category) return false;
       if (maxBudget !== 'all' && d.estimatedBudgetPhp > Number(maxBudget)) return false;
       if (search.trim()) {
@@ -58,7 +66,22 @@ export const DiscoveryPage: React.FC = () => {
       }
       return true;
     });
-  }, [state.destinations, preset, category, maxBudget, search]);
+  }, [state.destinations, collection, category, maxBudget, search]);
+
+  // Featured hero pick (top unexplored or saved destination)
+  const featured = useMemo(() => {
+    return (
+      filtered.find((d) => d.savedFromExplore) ||
+      filtered.find((d) => !d.visited && d.wishlist) ||
+      filtered[0] ||
+      null
+    );
+  }, [filtered]);
+
+  const gridDestinations = useMemo(() => {
+    if (!featured) return filtered;
+    return filtered.filter((d) => d.id !== featured.id);
+  }, [filtered, featured]);
 
   const openPlanModal = (dest: Destination) => {
     setPlanDest(dest);
@@ -78,198 +101,82 @@ export const DiscoveryPage: React.FC = () => {
       notes: planNotes.trim() || `Planned visit to ${planDest.name}`,
     });
     setPlanDest(null);
+    setShowPlannedDrawer(true);
   };
+
+  const totalPlannedPhp = state.plannedTrips.reduce((acc, p) => acc + p.estimatedCostPhp, 0);
 
   return (
     <div className="space-y-6">
-      <SectionHeader
-        title="Destination Discovery &amp; Recommendations"
-        subtitle="Discover unexplored cities, budget-friendly escapes, friend recommendations, and plan upcoming trips."
-        action={
-          <PillToggle
-            size="sm"
-            value={preset}
-            onChange={setPreset}
-            options={[
-              { value: 'unexplored', label: 'Unexplored' },
-              { value: 'budget', label: 'Budget' },
-              { value: 'friends', label: 'By Friends' },
-              { value: 'wishlist', label: 'Wishlist' },
-              { value: 'all', label: 'All' },
-            ]}
-          />
-        }
-      />
-
-      {/* Search & Filters */}
-      <div className="larga-surface rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div className="relative md:col-span-2">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search cities, provinces, attractions, or countries..."
-            className="larga-input w-full pl-9 pr-3 py-2 rounded-lg text-xs"
-          />
+      {/* Editorial Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+            <span className="ink-highlight">Discover Places</span>
+          </h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-1">
+            Curated stops, places you pinned from Explore, and upcoming trip plans.
+          </p>
         </div>
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value as 'all' | DestinationCategory)}
-          className="larga-input px-3 py-2 rounded-lg text-xs"
-        >
-          <option value="all">All Categories</option>
-          <option value="urban">Urban</option>
-          <option value="coastal">Coastal</option>
-          <option value="island">Island</option>
-          <option value="mountain">Mountain</option>
-          <option value="heritage">Heritage</option>
-          <option value="international">International</option>
-        </select>
-        <select
-          value={maxBudget}
-          onChange={(e) => setMaxBudget(e.target.value as 'all' | '1500' | '3500' | '10000')}
-          className="larga-input px-3 py-2 rounded-lg text-xs"
-        >
-          <option value="all">Any Transit Budget</option>
-          <option value="1500">Under ₱1,500</option>
-          <option value="3500">Under ₱3,500</option>
-          <option value="10000">Under ₱10,000</option>
-        </select>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActivePage('explore')}
+            className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            Pin Area on Map
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPlannedDrawer((v) => !v)}
+            className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            Planned Trips ({state.plannedTrips.length})
+          </button>
+        </div>
       </div>
 
-      {/* Main Content + Planned Trips Sidebar */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <div className="xl:col-span-2">
-          {filtered.length === 0 ? (
-            <EmptyState
-              icon={<Sparkles className="w-5 h-5" />}
-              title="No destinations match these filters"
-              description="Try widening your budget or switching to All destinations."
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filtered.map((dest) => (
-                <div
-                  key={dest.id}
-                  className="larga-surface rounded-xl p-4 flex flex-col justify-between gap-3.5"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[10px] font-mono-code uppercase px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
-                            {dest.category}
-                          </span>
-                          {dest.visited && (
-                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">
-                              Visited
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="text-base font-semibold text-[var(--text-primary)] mt-1.5">
-                          {dest.name}
-                        </h3>
-                        <div className="text-xs text-[var(--text-secondary)]">
-                          {dest.province}, {dest.region} · {dest.country}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleWishlist(dest.id)}
-                        className={`p-2 rounded-lg border cursor-pointer ${
-                          dest.wishlist
-                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-500'
-                            : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        }`}
-                        title="Toggle wishlist"
-                      >
-                        <Bookmark className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                      {dest.description}
-                    </p>
-
-                    {dest.friendRecommendedBy && dest.friendRecommendedBy.length > 0 && (
-                      <div className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-primary)]">
-                        <Users className="w-3 h-3 text-emerald-500" />
-                        Recommended by {dest.friendRecommendedBy.join(', ')}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {dest.transportModes.slice(0, 4).map((m) => (
-                        <ModeBadge key={m} mode={m} />
-                      ))}
-                    </div>
-
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      Attractions: {dest.nearbyAttractions.join(' · ')}
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Est. Transit Cost
-                      </div>
-                      <div className="text-sm font-semibold font-mono-code text-[var(--text-primary)]">
-                        {formatMoney(dest.estimatedBudgetPhp, currency)}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => focusDestinationOnMap(dest.id)}
-                        className="larga-btn-secondary px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <MapPin className="w-3.5 h-3.5" /> Map
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openPlanModal(dest)}
-                        className="larga-btn-primary px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <CalendarPlus className="w-3.5 h-3.5" /> Plan
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+      {/* Collapsible Planned Trips Strip (Replaces bulky permanent right sidebar) */}
+      {showPlannedDrawer && (
+        <div className="larga-surface rounded-3xl p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)]">
+                Your Planned Trips
+              </h2>
+              <div className="text-xs text-[var(--text-secondary)]">
+                Estimated total: <span className="font-mono-code font-bold text-[var(--text-primary)]">{formatMoney(totalPlannedPhp, currency)}</span>
+              </div>
             </div>
-          )}
-        </div>
-
-        {/* Planned Trips Sidebar */}
-        <div className="larga-surface rounded-xl p-5 h-fit space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Planned Trips ({state.plannedTrips.length})
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Compare estimated transit costs for upcoming destinations.
-            </p>
+            <button
+              type="button"
+              onClick={() => setShowPlannedDrawer(false)}
+              className="p-1.5 rounded-full border border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           {state.plannedTrips.length === 0 ? (
-            <div className="larga-elevated rounded-lg p-6 text-center text-xs text-[var(--text-secondary)]">
-              Click <strong>Plan</strong> on any destination to build your itinerary.
+            <div className="larga-elevated rounded-2xl p-5 text-center text-xs text-[var(--text-secondary)]">
+              No planned trips yet. Click <strong>Plan</strong> on any destination below to add one.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {state.plannedTrips.map((pt) => (
-                <div key={pt.id} className="larga-elevated rounded-lg p-3.5 space-y-1.5 text-xs">
+                <div key={pt.id} className="larga-elevated rounded-2xl p-3.5 space-y-1.5 text-xs">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold text-[var(--text-primary)]">
+                    <span className="font-bold text-sm text-[var(--text-primary)]">
                       {pt.destinationName}
                     </span>
                     <button
                       type="button"
                       onClick={() => removePlannedTrip(pt.id)}
-                      className="text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
-                      title="Remove planned trip"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      title="Remove"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -278,87 +185,372 @@ export const DiscoveryPage: React.FC = () => {
                     <span>
                       {formatShortDate(pt.targetDate)} · {TRANSPORT_MODE_META[pt.preferredMode].label}
                     </span>
-                    <span className="font-mono-code font-semibold text-[var(--text-primary)]">
+                    <span className="font-mono-code font-bold text-[var(--text-primary)]">
                       {formatMoney(pt.estimatedCostPhp, currency)}
                     </span>
                   </div>
-                  {pt.notes && <p className="text-[11px] text-[var(--text-muted)]">{pt.notes}</p>}
+                  {pt.notes && <p className="text-[11px] text-[var(--text-muted)] line-clamp-2">{pt.notes}</p>}
                 </div>
               ))}
-              <div className="pt-2 border-t border-[var(--border-hairline)] flex justify-between text-xs font-semibold">
-                <span>Total Planned Est.</span>
-                <span className="font-mono-code">
-                  {formatMoney(
-                    state.plannedTrips.reduce((acc, p) => acc + p.estimatedCostPhp, 0),
-                    currency
-                  )}
-                </span>
-              </div>
             </div>
           )}
         </div>
+      )}
+
+      {/* Clean Collection Tabs + Branded Search/Dropdown Filter Bar */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {(
+            [
+              { id: 'all', label: 'All Places' },
+              { id: 'unexplored', label: 'Unexplored' },
+              { id: 'saved', label: `Pinned from Map${savedFromMapCount > 0 ? ` (${savedFromMapCount})` : ''}` },
+              { id: 'wishlist', label: 'Wishlist' },
+              { id: 'budget', label: 'Budget-Friendly' },
+              { id: 'friends', label: 'Friend Picks' },
+            ] as const
+          ).map((tab) => {
+            const active = collection === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setCollection(tab.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border-[1.5px] transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          <div className="relative md:col-span-6">
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search cities, pinned streets, attractions, or countries..."
+              className="larga-input w-full pl-10 pr-3 py-2.5 rounded-xl text-xs font-semibold"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <LargaSelect
+              value={category}
+              onChange={(v) => setCategory(v as 'all' | DestinationCategory)}
+              options={[
+                { value: 'all', label: 'All Categories' },
+                { value: 'urban', label: 'Urban / City' },
+                { value: 'coastal', label: 'Coastal' },
+                { value: 'island', label: 'Island' },
+                { value: 'mountain', label: 'Mountain' },
+                { value: 'heritage', label: 'Heritage' },
+                { value: 'international', label: 'International' },
+              ]}
+            />
+          </div>
+          <div className="md:col-span-3">
+            <LargaSelect
+              value={maxBudget}
+              onChange={(v) => setMaxBudget(v as 'all' | '1500' | '3500' | '10000')}
+              options={[
+                { value: 'all', label: 'Any Transit Budget' },
+                { value: '1500', label: 'Under ₱1,500' },
+                { value: '3500', label: 'Under ₱3,500' },
+                { value: '10000', label: 'Under ₱10,000' },
+              ]}
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Plan Trip Modal */}
+      {/* Results */}
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={<Sparkles className="w-5 h-5" />}
+          title={
+            collection === 'saved'
+              ? 'No places pinned from Explore yet'
+              : 'No destinations match these filters'
+          }
+          description={
+            collection === 'saved'
+              ? 'Open Explore, drop a pin anywhere in the world, and click "Save & Assign to Discover" to collect your favorite spots here.'
+              : 'Try widening your budget or switching back to All Places.'
+          }
+          action={
+            collection === 'saved' ? (
+              <button
+                type="button"
+                onClick={() => setActivePage('explore')}
+                className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
+              >
+                Open Explore Map
+              </button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="space-y-5">
+          {/* Featured Inverted Editorial Banner */}
+          {featured && (
+            <div className="rounded-3xl p-6 sm:p-7 bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-2 border-[var(--border-strong)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div className="lg:col-span-8 space-y-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-mono-code font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full border border-current/30">
+                    {featured.savedFromExplore ? 'Pinned by You' : 'Featured Pick'}
+                  </span>
+                  <span className="text-[10px] font-mono-code uppercase opacity-75">
+                    {featured.category} · {featured.country}
+                  </span>
+                </div>
+
+                <div>
+                  <h2 className="font-sketch text-4xl sm:text-5xl font-bold leading-tight">
+                    {featured.name}
+                  </h2>
+                  <div className="text-xs opacity-75 mt-1">
+                    {featured.province}, {featured.region}
+                  </div>
+                </div>
+
+                <p className="text-xs sm:text-sm opacity-85 max-w-2xl leading-relaxed">
+                  {featured.description}
+                </p>
+
+                <div className="flex items-center gap-2 flex-wrap pt-1">
+                  {featured.transportModes.map((m) => (
+                    <span
+                      key={m}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border border-current/25"
+                    >
+                      <ModeIcon mode={m} className="w-3 h-3" />
+                      {TRANSPORT_MODE_META[m].shortLabel}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 flex flex-col justify-between gap-4 lg:border-l lg:border-current/20 lg:pl-6">
+                <div className="flex items-end justify-between">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider opacity-70">
+                      Est. Transit Cost
+                    </div>
+                    <div className="font-mono-code text-3xl font-bold">
+                      {formatMoney(featured.estimatedBudgetPhp, currency)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleWishlist(featured.id)}
+                    className="p-2.5 rounded-full border border-current/30 hover:bg-current/10 cursor-pointer"
+                    title="Toggle wishlist"
+                  >
+                    <Bookmark
+                      className="w-4 h-4"
+                      fill={featured.wishlist ? 'currentColor' : 'none'}
+                    />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => focusDestinationOnMap(featured.id)}
+                    className="px-4 py-2.5 rounded-full text-xs font-bold bg-[var(--pill-active-fg)] text-[var(--pill-active-bg)] hover:opacity-90 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Compass className="w-3.5 h-3.5" /> View Map
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openPlanModal(featured)}
+                    className="px-4 py-2.5 rounded-full text-xs font-bold border border-current/35 hover:bg-current/10 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5" /> Plan Trip
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Clean 3-Column Editorial Destination Grid */}
+          {gridDestinations.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {gridDestinations.map((dest) => (
+                <div
+                  key={dest.id}
+                  className="larga-surface rounded-3xl p-5 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    {/* Top Meta Bar */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono-code font-bold uppercase px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                          {dest.category}
+                        </span>
+                        {dest.savedFromExplore && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)]">
+                            Pinned
+                          </span>
+                        )}
+                        {dest.visited && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--text-secondary)]">
+                            <CheckCircle2 className="w-3 h-3" /> Visited
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleWishlist(dest.id)}
+                        className={`p-1.5 rounded-full border cursor-pointer transition-colors ${
+                          dest.wishlist
+                            ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                            : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                        }`}
+                        title="Toggle wishlist"
+                      >
+                        <Bookmark
+                          className="w-3.5 h-3.5"
+                          fill={dest.wishlist ? 'currentColor' : 'none'}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Title & Subtitle */}
+                    <div>
+                      <h3 className="font-sketch text-2xl font-bold text-[var(--text-primary)] leading-tight">
+                        {dest.name}
+                      </h3>
+                      <div className="text-xs text-[var(--text-muted)] mt-0.5">
+                        {dest.province}, {dest.country}
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2">
+                      {dest.description}
+                    </p>
+
+                    {dest.friendRecommendedBy && dest.friendRecommendedBy.length > 0 && (
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                        <Users className="w-3 h-3 text-[var(--text-primary)]" />
+                        Picked by {dest.friendRecommendedBy.join(', ')}
+                      </div>
+                    )}
+
+                    {/* Monochrome Transport Icon Row */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {dest.transportModes.slice(0, 4).map((m) => (
+                        <span
+                          key={m}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border-hairline)]"
+                        >
+                          <ModeIcon mode={m} className="w-3 h-3 text-[var(--text-primary)]" />
+                          {TRANSPORT_MODE_META[m].shortLabel}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Card Footer */}
+                  <div className="pt-3.5 border-t border-[var(--border-hairline)] flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Est. Fare
+                      </div>
+                      <div className="font-mono-code text-base font-bold text-[var(--text-primary)]">
+                        {formatMoney(dest.estimatedBudgetPhp, currency)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => focusDestinationOnMap(dest.id)}
+                        className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <MapPin className="w-3 h-3" /> Map
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openPlanModal(dest)}
+                        className="larga-btn-primary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <CalendarPlus className="w-3 h-3" /> Plan
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Branded Plan Trip Modal */}
       <Modal
         open={Boolean(planDest)}
         onClose={() => setPlanDest(null)}
-        title={planDest ? `Plan Trip to ${planDest.name}` : ''}
-        subtitle="Add this destination to your personal upcoming travel plan."
+        title={planDest ? `Plan Trip · ${planDest.name}` : ''}
+        subtitle="Add this stop to your planned itinerary and compare transit budgets."
       >
         {planDest && (
-          <form onSubmit={handleSavePlan} className="space-y-3 text-xs">
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handleSavePlan} className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
                   Target Date
                 </label>
                 <input
                   type="date"
                   value={planDate}
                   onChange={(e) => setPlanDate(e.target.value)}
-                  className="larga-input w-full px-3 py-2 rounded-lg"
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code text-xs"
                   required
                 />
               </div>
               <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">
-                  Preferred Mode
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                  Preferred Transport
                 </label>
-                <select
+                <LargaSelect
                   value={planMode}
-                  onChange={(e) => setPlanMode(e.target.value as TransportMode)}
-                  className="larga-input w-full px-3 py-2 rounded-lg"
-                >
-                  {planDest.transportModes.map((m) => (
-                    <option key={m} value={m}>
-                      {TRANSPORT_MODE_META[m].label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setPlanMode(v as TransportMode)}
+                  options={planDest.transportModes.map((m) => ({
+                    value: m,
+                    label: TRANSPORT_MODE_META[m].label,
+                    icon: <ModeIcon mode={m} className="w-3.5 h-3.5" />,
+                  }))}
+                />
               </div>
             </div>
             <div>
-              <label className="block font-medium text-[var(--text-secondary)] mb-1">Notes</label>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                Notes
+              </label>
               <textarea
                 rows={2}
                 value={planNotes}
                 onChange={(e) => setPlanNotes(e.target.value)}
                 placeholder="Stops, budget reminders, companions..."
-                className="larga-input w-full px-3 py-2 rounded-lg"
+                className="larga-input w-full px-3 py-2.5 rounded-xl text-xs"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setPlanDest(null)}
-                className="larga-btn-secondary px-4 py-2 rounded-lg font-medium cursor-pointer"
+                className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="larga-btn-primary px-4 py-2 rounded-lg font-medium cursor-pointer"
+                className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer"
               >
                 Save Planned Trip
               </button>
