@@ -33,7 +33,7 @@ const ActivePageView: React.FC = () => {
     case 'challenges':
       return <ChallengesPage />;
     case 'discovery':
-      return <DiscoveryPage />;
+      return <ExplorePage />;
     case 'profile':
       return <ProfilePage />;
     case 'settings':

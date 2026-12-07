@@ -58,6 +58,8 @@ interface LargaContextValue {
   focusedDestinationId: string | null;
   focusDestinationOnMap: (destinationId: string) => void;
   clearFocusedDestination: () => void;
+  exploreInitialTab: 'map' | 'discover';
+  setExploreInitialTab: (tab: 'map' | 'discover') => void;
   pendingOpenLogTrip: boolean;
   openLogTripModal: () => void;
   clearPendingOpenLogTrip: () => void;
@@ -141,6 +143,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [state, setState] = useState<LargaState>(() => loadPersistedState());
   const [activePage, setActivePage] = useState<PageId>('scan');
   const [focusedDestinationId, setFocusedDestinationId] = useState<string | null>(null);
+  const [exploreInitialTab, setExploreInitialTab] = useState<'map' | 'discover'>('map');
   const [pendingOpenLogTrip, setPendingOpenLogTrip] = useState(false);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
@@ -929,7 +932,17 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const focusDestinationOnMap = useCallback((destinationId: string) => {
     setFocusedDestinationId(destinationId);
+    setExploreInitialTab('map');
     setActivePage('explore');
+  }, []);
+
+  const navigatePage = useCallback((page: PageId) => {
+    if (page === 'discovery') {
+      setExploreInitialTab('discover');
+      setActivePage('explore');
+      return;
+    }
+    setActivePage(page);
   }, []);
 
   const clearFocusedDestination = useCallback(() => {
@@ -951,10 +964,12 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         state,
         metrics,
         activePage,
-        setActivePage,
+        setActivePage: navigatePage,
         focusedDestinationId,
         focusDestinationOnMap,
         clearFocusedDestination,
+        exploreInitialTab,
+        setExploreInitialTab,
         pendingOpenLogTrip,
         openLogTripModal,
         clearPendingOpenLogTrip,

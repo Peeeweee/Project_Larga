@@ -24,7 +24,10 @@ import { formatMoney, formatShortDate, TRANSPORT_MODE_META } from '../utils/form
 
 type CollectionTab = 'unexplored' | 'saved' | 'wishlist' | 'budget' | 'friends' | 'all';
 
-export const DiscoveryPage: React.FC = () => {
+export const DiscoveryPage: React.FC<{
+  embedded?: boolean;
+  onPinOnMap?: () => void;
+}> = ({ embedded = false, onPinOnMap }) => {
   const {
     state,
     toggleWishlist,
@@ -108,21 +111,42 @@ export const DiscoveryPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Editorial Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-            <span className="ink-highlight">Discover Places</span>
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Curated stops, places you pinned from Explore, and upcoming trip plans.
-          </p>
-        </div>
+      {/* Editorial Header (compact bar when embedded inside Explore) */}
+      {!embedded ? (
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+              <span className="ink-highlight">Discover Places</span>
+            </h1>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">
+              Curated stops, places you pinned from Explore, and upcoming trip plans.
+            </p>
+          </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => (onPinOnMap ? onPinOnMap() : setActivePage('explore'))}
+              className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              Pin Area on Map
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPlannedDrawer((v) => !v)}
+              className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              Planned Trips ({state.plannedTrips.length})
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-end gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() => setActivePage('explore')}
+            onClick={() => (onPinOnMap ? onPinOnMap() : setActivePage('explore'))}
             className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <MapPin className="w-3.5 h-3.5" />
@@ -137,7 +161,7 @@ export const DiscoveryPage: React.FC = () => {
             Planned Trips ({state.plannedTrips.length})
           </button>
         </div>
-      </div>
+      )}
 
       {/* Collapsible Planned Trips Strip (Replaces bulky permanent right sidebar) */}
       {showPlannedDrawer && (

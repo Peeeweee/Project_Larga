@@ -8,7 +8,6 @@ import {
   BarChart3,
   Users,
   Trophy,
-  Compass,
   UserCircle2,
   Settings,
   Menu,
@@ -30,7 +29,6 @@ const NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'analytics', label: 'Spending', icon: <BarChart3 className="w-4 h-4" /> },
   { id: 'friends', label: 'Friends', icon: <Users className="w-4 h-4" /> },
   { id: 'challenges', label: 'Badges', icon: <Trophy className="w-4 h-4" /> },
-  { id: 'discovery', label: 'Discover', icon: <Compass className="w-4 h-4" /> },
   { id: 'profile', label: 'Passport', icon: <UserCircle2 className="w-4 h-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
 ];
