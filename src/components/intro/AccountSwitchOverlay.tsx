@@ -7,6 +7,8 @@ interface AccountSwitchOverlayProps {
   targetHandle: string;
   targetAvatarUrl?: string;
   targetInitials: string;
+  /** When false, the overlay holds at 100% until data is ready (e.g. Google OAuth cloud hydration). */
+  ready?: boolean;
   /** Fired once at 100% while the overlay is still fully opaque, so the underlying screen swaps invisibly behind it. */
   onMidpoint?: () => void;
   /** Fired once after the exit fade finishes to unmount the overlay. */
@@ -23,6 +25,7 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
   targetHandle,
   targetAvatarUrl,
   targetInitials,
+  ready = true,
   onMidpoint,
   onComplete,
 }) => {
@@ -32,8 +35,10 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
 
   const onMidpointRef = useRef(onMidpoint);
   const onCompleteRef = useRef(onComplete);
+  const readyRef = useRef(ready);
   onMidpointRef.current = onMidpoint;
   onCompleteRef.current = onComplete;
+  readyRef.current = ready;
 
   useEffect(() => {
     const duration = 1450;
@@ -56,13 +61,20 @@ export const AccountSwitchOverlay: React.FC<AccountSwitchOverlayProps> = ({
           midpointFired = true;
           onMidpointRef.current?.();
         }
-        // Brief beat so the new screen (Login or switched Dashboard) commits underneath before fading out
-        swapTimer = window.setTimeout(() => {
-          setPhase('exit');
-          doneTimer = window.setTimeout(() => {
-            onCompleteRef.current();
-          }, 340);
-        }, 80);
+        // Brief beat so the new screen commits underneath; hold here until data is ready
+        const finishWhenReady = () => {
+          if (!readyRef.current) {
+            swapTimer = window.setTimeout(finishWhenReady, 120);
+            return;
+          }
+          swapTimer = window.setTimeout(() => {
+            setPhase('exit');
+            doneTimer = window.setTimeout(() => {
+              onCompleteRef.current();
+            }, 340);
+          }, 80);
+        };
+        finishWhenReady();
         return;
       }
       rafId = requestAnimationFrame(tick);
