@@ -48,24 +48,19 @@ const ActivePageView: React.FC = () => {
 
 function shouldShowOpeningIntro(): boolean {
   if (typeof window === 'undefined') return false;
-  const href = `${window.location.search}${window.location.hash}`;
-  // Skip the 10-second intro when returning from Google OAuth or Supabase auth redirects
-  if (/(access_token=|refresh_token=|code=|type=recovery|provider_token=)/i.test(href)) {
-    try {
-      sessionStorage.setItem('larga_intro_seen_v1', '1');
-    } catch {
-      // ignore
-    }
-    return false;
-  }
+  // One-shot skip: set right before the Google OAuth redirect, consumed on the return load only
+  let skipOnce = false;
   try {
-    if (sessionStorage.getItem('larga_intro_seen_v1') === '1') {
-      return false;
-    }
+    skipOnce = sessionStorage.getItem('larga_skip_intro_once') === '1';
+    sessionStorage.removeItem('larga_skip_intro_once');
+    sessionStorage.removeItem('larga_intro_seen_v1'); // clear old persistent flag
   } catch {
     // ignore
   }
-  return true;
+  const href = `${window.location.search}${window.location.hash}`;
+  const isAuthReturn = /(access_token=|refresh_token=|code=|type=recovery|provider_token=)/i.test(href);
+  // Every normal page load / refresh plays the 10-second intro
+  return !(skipOnce || isAuthReturn);
 }
 
 const RootRouter: React.FC = () => {
@@ -82,14 +77,7 @@ const RootRouter: React.FC = () => {
     <>
       {showIntro && (
         <LargaOpeningIntro
-          onFinish={() => {
-            try {
-              sessionStorage.setItem('larga_intro_seen_v1', '1');
-            } catch {
-              // ignore
-            }
-            setShowIntro(false);
-          }}
+          onFinish={() => setShowIntro(false)}
         />
       )}
       {!isAuthenticated ? (
