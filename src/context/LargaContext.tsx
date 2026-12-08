@@ -206,6 +206,7 @@ interface LargaContextValue {
     newPassword: string
   ) => Promise<{ ok: boolean; error?: string }>;
   deleteCurrentAccount: () => void;
+  removeSavedAccount: (accountId: string) => void;
 
   // Notifications & Backup Portability
   markNotificationRead: (id: string) => void;
@@ -1979,6 +1980,30 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [currentAccount, pushToast]);
 
+  const removeSavedAccount = useCallback(
+    (accountId: string) => {
+      const target = accounts.find((a) => a.id === accountId);
+      if (!target) return;
+      try {
+        localStorage.removeItem(getAccountStateStorageKey(accountId));
+      } catch {
+        // ignore
+      }
+      setAccounts((prev) => prev.filter((a) => a.id !== accountId));
+      if (activeAccountId === accountId) {
+        setActiveAccountId(null);
+      }
+      pushToast({
+        title: 'Saved passport removed',
+        description: target.supabaseUserId
+          ? `${target.name} was removed from this device. Their Cloud Passport stays safe in Supabase.`
+          : `${target.name} and their local trips were removed from this device.`,
+        variant: 'warning',
+      });
+    },
+    [accounts, activeAccountId, pushToast]
+  );
+
   const markNotificationRead = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
@@ -2116,6 +2141,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         clearPassportTransition,
         changePassword,
         deleteCurrentAccount,
+        removeSavedAccount,
         markNotificationRead,
         markAllNotificationsRead,
         clearAllNotifications,
