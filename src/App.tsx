@@ -94,6 +94,7 @@ const RootRouter: React.FC = () => {
           targetHandle={passportTransition.targetHandle}
           targetAvatarUrl={passportTransition.targetAvatarUrl}
           targetInitials={passportTransition.targetInitials}
+          ready={passportTransition.ready !== false}
           onMidpoint={() => {
             if (passportTransition.mode === 'signout') {
               signOut();
