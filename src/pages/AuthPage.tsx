@@ -25,6 +25,7 @@ import {
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode } from '../types/larga';
 import { ConfirmDialog, LargaSelect, Modal, PillToggle } from '../components/ui/Primitives';
+import { WalletPickerModal } from '../components/ui/WalletPickerModal';
 import type { LargaAccount } from '../utils/accounts';
 
 /** Monochrome ink Google 'G' mark matching Larga's pure Black & White aesthetic */
@@ -87,6 +88,7 @@ export const AuthPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
+  const [walletPickerOpen, setWalletPickerOpen] = useState(false);
 
   const isDark = state.settings.theme === 'dark';
 
@@ -146,15 +148,6 @@ export const AuthPage: React.FC = () => {
       setNotice(`Verification link sent to ${email.trim()}. Confirm your email to activate your Cloud Passport.`);
       setMode('login');
     }
-  };
-
-  const handlePolygonSignIn = async () => {
-    setError(null);
-    setNotice(null);
-    setSubmitting(true);
-    const res = await loginWithPolygonWallet();
-    setSubmitting(false);
-    if (!res.ok) setError(res.error || 'Could not connect Polygon wallet.');
   };
 
   return (
@@ -570,11 +563,15 @@ export const AuthPage: React.FC = () => {
                     <button
                       type="button"
                       disabled={submitting}
-                      onClick={() => void handlePolygonSignIn()}
+                      onClick={() => {
+                        setError(null);
+                        setNotice(null);
+                        setWalletPickerOpen(true);
+                      }}
                       className="larga-btn-secondary py-2.5 px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Link2 className="w-3.5 h-3.5" />
-                      Polygon Wallet (Viem)
+                      Connect Web3 Wallet
                     </button>
                     <button
                       type="button"
@@ -860,6 +857,13 @@ export const AuthPage: React.FC = () => {
           </form>
         )}
       </Modal>
+
+      {/* EIP-6963 Multi-Wallet Picker (MetaMask, Coinbase, Rabby, Phantom, OKX, Trust, Brave) */}
+      <WalletPickerModal
+        open={walletPickerOpen}
+        onClose={() => setWalletPickerOpen(false)}
+        onSelectWallet={(provider, walletName) => loginWithPolygonWallet(provider, walletName)}
+      />
     </div>
   );
 };
