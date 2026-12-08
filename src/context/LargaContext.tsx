@@ -223,6 +223,7 @@ export interface PassportTransitionState {
   targetHandle: string;
   targetAvatarUrl?: string;
   targetInitials: string;
+  ready?: boolean;
 }
 
 const LargaContext = createContext<LargaContextValue | null>(null);
@@ -255,7 +256,24 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [exploreInitialTab, setExploreInitialTab] = useState<'map' | 'discover'>('map');
   const [pendingOpenLogTrip, setPendingOpenLogTrip] = useState(false);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
-  const [passportTransition, setPassportTransition] = useState<PassportTransitionState | null>(null);
+  const oauthReturnRef = useRef<boolean>(
+    typeof window !== 'undefined' &&
+      isSupabaseConfigured &&
+      /(access_token=|refresh_token=|code=|provider_token=)/i.test(
+        `${window.location.search}${window.location.hash}`
+      )
+  );
+  const [passportTransition, setPassportTransition] = useState<PassportTransitionState | null>(() =>
+    oauthReturnRef.current
+      ? {
+          mode: 'switch',
+          targetName: 'Signing in with Google',
+          targetHandle: 'Loading Cloud Passport',
+          targetInitials: 'G',
+          ready: false,
+        }
+      : null
+  );
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(
     isSupabaseConfigured ? 'idle' : 'offline'
   );
@@ -357,15 +375,29 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSyncStatus('synced');
         setLastSyncedAt(syncedAt || new Date().toISOString());
 
-        const isOAuthReturn = /(access_token=|refresh_token=|code=|provider_token=)/i.test(
-          `${window.location.search}${window.location.hash}`
-        );
+        const isOAuthReturn = oauthReturnRef.current;
+        oauthReturnRef.current = false;
 
         if (announceSignIn || isOAuthReturn) {
           setActivePage('dashboard');
         }
-        if (isOAuthReturn && window.history?.replaceState) {
-          window.history.replaceState(null, '', window.location.pathname);
+        if (isOAuthReturn) {
+          // Reveal the real traveler on the boarding card, then release the overlay onto Home
+          setPassportTransition((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  targetName: account.name,
+                  targetHandle: account.username,
+                  targetAvatarUrl: account.avatarUrl,
+                  targetInitials: account.avatarInitials,
+                  ready: true,
+                }
+              : prev
+          );
+        }
+        if (window.location.hash || /code=/.test(window.location.search)) {
+          window.history?.replaceState?.(null, '', window.location.pathname);
         }
 
         if (announceSignIn) {
@@ -383,6 +415,8 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch (err) {
         if (!cancelled) {
           setSyncStatus('error');
+          oauthReturnRef.current = false;
+          setPassportTransition((prev) => (prev ? { ...prev, ready: true } : prev));
           pushToast({
             title: 'Cloud sync paused',
             description:
@@ -396,8 +430,17 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     void supabase.auth.getSession().then(({ data }) => {
-      if (!cancelled && data.session?.user) {
+      if (cancelled) return;
+      if (data.session?.user) {
         void hydrateFromSupabaseUser(data.session.user, false);
+      } else if (oauthReturnRef.current) {
+        // OAuth return without a session (cancelled/failed): release the overlay back to Login
+        window.setTimeout(() => {
+          if (oauthReturnRef.current) {
+            oauthReturnRef.current = false;
+            setPassportTransition((prev) => (prev ? { ...prev, ready: true } : prev));
+          }
+        }, 2500);
       }
     });
 
