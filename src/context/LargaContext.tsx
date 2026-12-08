@@ -33,7 +33,7 @@ import {
   createGenesisBlock,
   mintSimulatedTicketProof,
 } from '../utils/blockchain';
-import { connectPolygonWallet } from '../utils/polygonClient';
+import { connectPolygonWallet, type EthereumProvider } from '../utils/polygonClient';
 import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   loadOrProvisionCloudState,
@@ -180,7 +180,10 @@ interface LargaContextValue {
   loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
   requestPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
   loginAsDemo: () => void;
-  loginWithPolygonWallet: () => Promise<{ ok: boolean; error?: string }>;
+  loginWithPolygonWallet: (
+    selectedProvider?: EthereumProvider,
+    walletLabel?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   registerAccount: (params: {
     name: string;
     email: string;
@@ -1729,66 +1732,75 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [accounts, pushToast]
   );
 
-  const loginWithPolygonWallet = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
-    try {
-      const { address } = await connectPolygonWallet();
-      const lower = address.toLowerCase();
-      const existing = accounts.find((a) => a.walletAddress?.toLowerCase() === lower);
-      if (existing) {
-        const loaded = loadStateForAccount(existing);
-        setState(loaded);
-        setActiveAccountId(existing.id);
+  const loginWithPolygonWallet = useCallback(
+    async (
+      selectedProvider?: EthereumProvider,
+      walletLabel?: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const { address, walletName, networkName } = await connectPolygonWallet(
+          selectedProvider,
+          walletLabel
+        );
+        const lower = address.toLowerCase();
+        const existing = accounts.find((a) => a.walletAddress?.toLowerCase() === lower);
+        if (existing) {
+          const loaded = loadStateForAccount(existing);
+          setState(loaded);
+          setActiveAccountId(existing.id);
+          setActivePage('dashboard');
+          pushToast({
+            title: `Signed in with ${walletName}`,
+            description: `${existing.name} (${address.slice(0, 6)}...${address.slice(-4)}) · ${networkName}`,
+            variant: 'success',
+          });
+          return { ok: true };
+        }
+
+        // Auto-provision a new Web3 traveler account linked to this Polygon address
+        const shortTag = address.slice(2, 6).toLowerCase();
+        const newAcct: LargaAccount = {
+          id: `acct-wallet-${Date.now()}`,
+          name: `Traveler ${shortTag.toUpperCase()}`,
+          username: `@larga_${shortTag}`,
+          email: `${shortTag}@polygon.larga.ph`,
+          homeCity: 'Manila',
+          avatarInitials: shortTag.slice(0, 2).toUpperCase(),
+          passwordHash: await hashPassword(address, `${shortTag}@polygon.larga.ph`),
+          walletAddress: address,
+          authProvider: 'wallet',
+          createdAt: new Date().toISOString(),
+        };
+        const freshState = createFreshStateForNewAccount({
+          name: newAcct.name,
+          username: newAcct.username,
+          homeCity: newAcct.homeCity,
+          walletAddress: address,
+          currency: 'PHP',
+          monthlyBudgetPhp: 5000,
+          includeSampleTrips: false,
+        });
+        saveStateForAccount(newAcct.id, freshState);
+        setAccounts((prev) => [newAcct, ...prev]);
+        setState(freshState);
+        setActiveAccountId(newAcct.id);
         setActivePage('dashboard');
         pushToast({
-          title: `Signed in with Polygon Wallet`,
-          description: `${existing.name} (${address.slice(0, 6)}...${address.slice(-4)})`,
+          title: `${walletName} connected`,
+          description: `Linked ${address.slice(0, 6)}...${address.slice(-4)} on ${networkName}.`,
           variant: 'success',
         });
         return { ok: true };
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'No Web3 wallet detected. Install MetaMask, Coinbase Wallet, Rabby, or Phantom — or sign in with Google.';
+        return { ok: false, error: msg };
       }
-
-      // Auto-provision a new Web3 traveler account linked to this Polygon address
-      const shortTag = address.slice(2, 6).toLowerCase();
-      const newAcct: LargaAccount = {
-        id: `acct-wallet-${Date.now()}`,
-        name: `Traveler ${shortTag.toUpperCase()}`,
-        username: `@larga_${shortTag}`,
-        email: `${shortTag}@polygon.larga.ph`,
-        homeCity: 'Manila',
-        avatarInitials: shortTag.slice(0, 2).toUpperCase(),
-        passwordHash: await hashPassword(address, `${shortTag}@polygon.larga.ph`),
-        walletAddress: address,
-        authProvider: 'wallet',
-        createdAt: new Date().toISOString(),
-      };
-      const freshState = createFreshStateForNewAccount({
-        name: newAcct.name,
-        username: newAcct.username,
-        homeCity: newAcct.homeCity,
-        walletAddress: address,
-        currency: 'PHP',
-        monthlyBudgetPhp: 5000,
-        includeSampleTrips: false,
-      });
-      saveStateForAccount(newAcct.id, freshState);
-      setAccounts((prev) => [newAcct, ...prev]);
-      setState(freshState);
-      setActiveAccountId(newAcct.id);
-      setActivePage('dashboard');
-      pushToast({
-        title: 'Polygon Wallet account created',
-        description: `Linked ${address.slice(0, 6)}...${address.slice(-4)} on Polygon Amoy.`,
-        variant: 'success',
-      });
-      return { ok: true };
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'No Web3 wallet detected. Install MetaMask or sign in with email & password.';
-      return { ok: false, error: msg };
-    }
-  }, [accounts, pushToast]);
+    },
+    [accounts, pushToast]
+  );
 
   const registerAccount = useCallback(
     async (params: {
