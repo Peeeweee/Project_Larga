@@ -1585,7 +1585,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     }
     try {
-      sessionStorage.setItem('larga_intro_seen_v1', '1');
+      sessionStorage.setItem('larga_skip_intro_once', '1');
     } catch {
       // ignore
     }
