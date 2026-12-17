@@ -29,6 +29,7 @@ import {
 } from '../components/ui/Primitives';
 import {
   ALL_TRANSPORT_MODES,
+  addDaysIso,
   formatDistance,
   formatMoney,
   formatShortDate,
@@ -38,6 +39,12 @@ import {
   buildTicketQrPayload,
   verifySimulatedTicketProof,
 } from '../utils/blockchain';
+import {
+  getLargaRegistryAddress,
+  stampTicketOnPolygon,
+  verifyTicketOnPolygon,
+} from '../utils/polygonClient';
+import type { Address } from 'viem';
 
 const CITY_CODES: Record<string, string> = {
   'davao-city': 'DVO',
@@ -95,15 +102,22 @@ export const TicketsPage: React.FC = () => {
   const [walletFilter, setWalletFilter] = useState<'all' | 'upcoming' | 'past'>('all');
   const [selectedTicketId, setSelectedTicketId] = useState<string>(state.tickets[0]?.id || '');
   const [verificationResult, setVerificationResult] = useState<string | null>(null);
+  const [stampingPolygon, setStampingPolygon] = useState(false);
+  const [polygonTxByTicket, setPolygonTxByTicket] = useState<
+    Record<string, { txHash: string; explorerUrl: string }>
+  >({});
   const [alsoLogJourney, setAlsoLogJourney] = useState(true);
 
   const [routeSearch, setRouteSearch] = useState('');
   const [routeMode, setRouteMode] = useState<'all' | TransportMode>('all');
 
   const [bookingRoute, setBookingRoute] = useState<AvailableRoute | null>(null);
-  const [bookDate, setBookDate] = useState('2026-12-15');
+  const [bookDate, setBookDate] = useState(() => addDaysIso(3));
   const [bookTime, setBookTime] = useState('');
   const [bookPassengers, setBookPassengers] = useState(1);
+  const [bookRoundTrip, setBookRoundTrip] = useState(false);
+  const [returnDate, setReturnDate] = useState(() => addDaysIso(6));
+  const [returnTime, setReturnTime] = useState('');
 
   const [pendingTicketAction, setPendingTicketAction] = useState<
     | { type: 'refund'; ticket: Ticket }
@@ -183,6 +197,8 @@ export const TicketsPage: React.FC = () => {
   const openBookModal = (route: AvailableRoute, presetTime?: string) => {
     setBookingRoute(route);
     setBookTime(presetTime || route.scheduleTimes[0] || '08:00');
+    setReturnTime(route.scheduleTimes[route.scheduleTimes.length - 1] || route.scheduleTimes[0] || '16:00');
+    setBookRoundTrip(false);
     setBookPassengers(1);
   };
 
@@ -199,6 +215,15 @@ export const TicketsPage: React.FC = () => {
       departureTime: bookTime,
       passengers: bookPassengers,
     });
+    if (bookRoundTrip) {
+      purchaseTicket({
+        routeId: route.id,
+        departureDate: returnDate || bookDate,
+        departureTime: returnTime || bookTime,
+        passengers: bookPassengers,
+        reverse: true,
+      });
+    }
     setBookingRoute(null);
     if (issued) {
       setActiveTab('wallet');
@@ -208,9 +233,33 @@ export const TicketsPage: React.FC = () => {
     }
   };
 
-  const handleVerifyProof = (ticket: Ticket) => {
+  const handleVerifyProof = async (ticket: Ticket) => {
     const res = verifySimulatedTicketProof(ticket.blockchain);
+    const onChain = await verifyTicketOnPolygon(ticket.ticketCode).catch(() => null);
+    if (onChain?.exists) {
+      setVerificationResult(
+        `${res.message} · Also verified live on Polygon Amoy (Owner ${onChain.owner.slice(0, 8)}...).`
+      );
+      return;
+    }
     setVerificationResult(res.message);
+  };
+
+  const handleStampOnPolygon = async (ticket: Ticket) => {
+    if (stampingPolygon) return;
+    setStampingPolygon(true);
+    try {
+      const account = state.profile.walletAddress as Address;
+      const res = await stampTicketOnPolygon(account, ticket.ticketCode, ticket.totalFarePhp);
+      setPolygonTxByTicket((prev) => ({ ...prev, [ticket.id]: res }));
+      setVerificationResult(`Stamped on Polygon Amoy! Tx: ${res.txHash.slice(0, 18)}...`);
+    } catch (err) {
+      setVerificationResult(
+        err instanceof Error ? err.message : 'Polygon Amoy stamping was cancelled or unavailable.'
+      );
+    } finally {
+      setStampingPolygon(false);
+    }
   };
 
   return (
@@ -460,11 +509,40 @@ export const TicketsPage: React.FC = () => {
                     </div>
 
                     {verificationResult && (
-                      <div className="p-3 rounded-xl larga-elevated text-xs flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>{verificationResult}</span>
+                      <div className="p-3 rounded-xl larga-elevated text-xs space-y-1.5">
+                        <div className="flex items-start gap-2">
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{verificationResult}</span>
+                        </div>
+                        {polygonTxByTicket[activeTicket.id] && (
+                          <a
+                            href={polygonTxByTicket[activeTicket.id].explorerUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-mono-code font-bold text-[11px] text-[var(--text-primary)] underline"
+                          >
+                            View on Amoy Polygonscan <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
                       </div>
                     )}
+
+                    {/* Optional Polygon Amoy On-Chain Stamp Action */}
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-[var(--border-hairline)] text-[11px]">
+                      <span className="text-[var(--text-secondary)]">
+                        {getLargaRegistryAddress()
+                          ? 'Polygon Amoy LargaRegistry active'
+                          : 'Hybrid SHA-256 mode (deploy LargaRegistry for on-chain)'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={stampingPolygon}
+                        onClick={() => void handleStampOnPolygon(activeTicket)}
+                        className="font-bold text-[var(--text-primary)] hover:underline shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        {stampingPolygon ? 'Stamping...' : 'Stamp on Polygon'}
+                      </button>
+                    </div>
 
                     {/* Lifecycle Actions */}
                     <div className="space-y-2.5">
@@ -802,6 +880,53 @@ export const TicketsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Round-Trip Toggle */}
+            <div className="larga-elevated rounded-2xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-bold text-[var(--text-primary)]">Book Round-Trip</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    Also issue a return pass ({bookingRoute.destinationName} → {bookingRoute.originName})
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={bookRoundTrip}
+                  onChange={setBookRoundTrip}
+                  label="Book Round-Trip"
+                />
+              </div>
+              {bookRoundTrip && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-hairline)]">
+                  <div>
+                    <label className="block font-bold text-[var(--text-secondary)] mb-1">
+                      Return Date
+                    </label>
+                    <input
+                      type="date"
+                      value={returnDate}
+                      min={bookDate}
+                      onChange={(e) => setReturnDate(e.target.value)}
+                      className="larga-input w-full px-3 py-2 rounded-xl font-mono-code text-xs"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-[var(--text-secondary)] mb-1">
+                      Return Schedule
+                    </label>
+                    <LargaSelect
+                      value={returnTime}
+                      onChange={setReturnTime}
+                      options={bookingRoute.scheduleTimes.map((tm) => ({
+                        value: tm,
+                        label: tm,
+                      }))}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="larga-elevated rounded-2xl p-4 space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-[var(--text-secondary)]">Unit Fare</span>
@@ -813,10 +938,19 @@ export const TicketsPage: React.FC = () => {
                 <span className="text-[var(--text-secondary)]">Passengers</span>
                 <span className="font-mono-code font-bold">× {bookPassengers}</span>
               </div>
+              {bookRoundTrip && (
+                <div className="flex justify-between">
+                  <span className="text-[var(--text-secondary)]">Trip Type</span>
+                  <span className="font-mono-code font-bold">Round-Trip (× 2 legs)</span>
+                </div>
+              )}
               <div className="pt-2 border-t border-[var(--border-hairline)] flex justify-between text-sm font-bold">
                 <span>Total Fare</span>
                 <span className="font-mono-code">
-                  {formatMoney(bookingRoute.farePhp * bookPassengers, currency)}
+                  {formatMoney(
+                    bookingRoute.farePhp * bookPassengers * (bookRoundTrip ? 2 : 1),
+                    currency
+                  )}
                 </span>
               </div>
             </div>
@@ -834,7 +968,7 @@ export const TicketsPage: React.FC = () => {
                 className="larga-btn-primary px-5 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                Issue Verified Pass
+                {bookRoundTrip ? 'Issue 2 Verified Passes' : 'Issue Verified Pass'}
               </button>
             </div>
           </form>

@@ -11,16 +11,23 @@ import {
   CartesianGrid,
   Cell,
 } from 'recharts';
-import { Download, TrendingDown, TrendingUp, ArrowRight } from 'lucide-react';
+import { Download, TrendingDown, TrendingUp, ArrowRight, FileText } from 'lucide-react';
+import { Leaf as JigLeaf, Lightbulb as JigLightbulb } from 'jiggicons-react';
 import { useLarga } from '../context/LargaContext';
 import type { TransportMode } from '../types/larga';
 import { LargaSelect, ModeIcon, PillToggle } from '../components/ui/Primitives';
 import {
   ALL_TRANSPORT_MODES,
+  CO2_KG_PER_PASSENGER_KM,
   formatDistance,
   formatMoney,
+  PRIVATE_CAR_CO2_KG_PER_KM,
   TRANSPORT_MODE_META,
 } from '../utils/format';
+import {
+  generateBudgetInsights,
+  openReimbursementPdfReport,
+} from '../utils/commuterTools';
 
 export const AnalyticsPage: React.FC = () => {
   const { state, metrics, pushToast } = useLarga();
@@ -173,6 +180,70 @@ export const AnalyticsPage: React.FC = () => {
   };
 
   const maxRouteSpend = topRoutes[0]?.spend || 1;
+  const budgetInsights = useMemo(() => generateBudgetInsights(state), [state]);
+
+  const handleOpenPdfReport = () => {
+    const blocks = state.ledgerBlocks || [];
+    openReimbursementPdfReport({
+      travelerName: state.profile.name,
+      username: state.profile.username,
+      passportId: state.profile.passportId,
+      journeys: filteredJourneys,
+      currency,
+      chainHeadHash: blocks.length > 0 ? blocks[blocks.length - 1].blockHash : undefined,
+      dateRangeLabel: period === '30d' ? 'Last 30 Days' : period === '90d' ? 'Last 90 Days' : 'All Time',
+    });
+  };
+
+  // Eco-Transit & Carbon Footprint Estimator (kg CO₂e)
+  const ecoMetrics = useMemo(() => {
+    let totalCo2Kg = 0;
+    let savedVsCarKg = 0;
+    let publicTransitKm = 0;
+    const byMode: Record<TransportMode, { co2Kg: number; km: number }> = {
+      bus: { co2Kg: 0, km: 0 },
+      jeepney: { co2Kg: 0, km: 0 },
+      taxi: { co2Kg: 0, km: 0 },
+      train: { co2Kg: 0, km: 0 },
+      ferry: { co2Kg: 0, km: 0 },
+      airplane: { co2Kg: 0, km: 0 },
+      other: { co2Kg: 0, km: 0 },
+    };
+
+    for (const j of filteredJourneys) {
+      const factor = CO2_KG_PER_PASSENGER_KM[j.mode] ?? 0.11;
+      const co2 = j.distanceKm * factor;
+      totalCo2Kg += co2;
+      byMode[j.mode].co2Kg += co2;
+      byMode[j.mode].km += j.distanceKm;
+
+      if (j.mode === 'bus' || j.mode === 'jeepney' || j.mode === 'train' || j.mode === 'ferry') {
+        publicTransitKm += j.distanceKm;
+        savedVsCarKg += Math.max(0, j.distanceKm * (PRIVATE_CAR_CO2_KG_PER_KM - factor));
+      }
+    }
+
+    const avgGramsPerKm = filteredKm > 0 ? Math.round((totalCo2Kg * 1000) / filteredKm) : 0;
+    const modeRows = ALL_TRANSPORT_MODES.map((m) => ({
+      mode: m,
+      label: TRANSPORT_MODE_META[m].shortLabel,
+      co2Kg: Number(byMode[m].co2Kg.toFixed(1)),
+      km: byMode[m].km,
+    }))
+      .filter((r) => r.km > 0)
+      .sort((a, b) => b.co2Kg - a.co2Kg);
+
+    const treesEquivalent = Math.max(0, Number((savedVsCarKg / 21).toFixed(1)));
+
+    return {
+      totalCo2Kg: Number(totalCo2Kg.toFixed(1)),
+      savedVsCarKg: Number(savedVsCarKg.toFixed(1)),
+      publicTransitKm,
+      avgGramsPerKm,
+      treesEquivalent,
+      modeRows,
+    };
+  }, [filteredJourneys, filteredKm]);
 
   return (
     <div className="space-y-6">
@@ -187,7 +258,7 @@ export const AnalyticsPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap xl:flex-nowrap">
           <PillToggle
             size="sm"
             value={period}
@@ -198,7 +269,7 @@ export const AnalyticsPage: React.FC = () => {
               { value: '30d', label: '30d' },
             ]}
           />
-          <div className="w-44">
+          <div className="w-36 shrink-0">
             <LargaSelect
               value={modeFilter}
               onChange={(v) => setModeFilter(v as 'all' | TransportMode)}
@@ -212,16 +283,46 @@ export const AnalyticsPage: React.FC = () => {
               ]}
             />
           </div>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="larga-btn-primary px-4 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
+          <div className="inline-flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenPdfReport}
+              className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              PDF Report
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="larga-btn-primary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              Export CSV
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Smart Budget Insights (#16) */}
+      {budgetInsights.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          {budgetInsights.map((ins) => (
+            <div
+              key={ins.id}
+              className="larga-surface rounded-2xl p-4 flex items-start gap-3"
+            >
+              <JigLightbulb size={18} className="text-[var(--text-primary)] shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-bold text-[var(--text-primary)]">{ins.title}</div>
+                <div className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                  {ins.detail}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 2. Hero Financial Pair: Inverted Black Budget Card (5 cols) + Monochrome Area Chart (7 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -474,6 +575,92 @@ export const AnalyticsPage: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 4. Eco-Transit & Carbon Footprint Estimator */}
+      <div className="larga-surface rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
+              <JigLeaf size={20} />
+              <span className="ink-highlight">Eco-Transit &amp; Carbon Footprint</span>
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Estimated CO₂ emissions across your selected rides and savings from taking shared public transit over a private car.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono-code font-bold px-3 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] self-start sm:self-auto">
+            {ecoMetrics.avgGramsPerKm} g CO₂ / km avg
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="larga-elevated rounded-2xl p-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Estimated Emissions
+            </div>
+            <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1">
+              {ecoMetrics.totalCo2Kg.toLocaleString('en-PH')} kg
+            </div>
+            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+              CO₂e across {formatDistance(filteredKm)}
+            </div>
+          </div>
+
+          <div className="larga-elevated rounded-2xl p-4 border-[1.5px] border-[var(--border-strong)]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Saved via Public Transit
+            </div>
+            <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1">
+              -{ecoMetrics.savedVsCarKg.toLocaleString('en-PH')} kg
+            </div>
+            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+              vs. driving a solo car ({formatDistance(ecoMetrics.publicTransitKm)} shared)
+            </div>
+          </div>
+
+          <div className="larga-elevated rounded-2xl p-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Annual Tree Equivalent
+            </div>
+            <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-1">
+              {ecoMetrics.treesEquivalent} trees
+            </div>
+            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+              CO₂ absorbed per year (~21 kg / tree)
+            </div>
+          </div>
+        </div>
+
+        {ecoMetrics.modeRows.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+            {ecoMetrics.modeRows.map((row) => {
+              const share =
+                ecoMetrics.totalCo2Kg > 0
+                  ? Math.round((row.co2Kg / ecoMetrics.totalCo2Kg) * 100)
+                  : 0;
+              return (
+                <div key={row.mode} className="space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                      <ModeIcon mode={row.mode} className="w-3.5 h-3.5" />
+                      {row.label}
+                    </span>
+                    <span className="font-mono-code font-bold text-[var(--text-secondary)]">
+                      {row.co2Kg} kg ({share}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[var(--text-primary)]"
+                      style={{ width: `${Math.max(6, share)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

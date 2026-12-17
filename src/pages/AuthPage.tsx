@@ -403,7 +403,7 @@ export const AuthPage: React.FC = () => {
             {/* RIGHT (7 cols): Crisp Log In / Create Account Form */}
             <div className="lg:col-span-7 lg:pl-8 flex flex-col justify-center space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-hairline)]">
-                <div>
+                <div className="min-w-0 flex-1">
                   <h2 className="font-sketch text-3xl font-bold text-[var(--text-primary)] leading-tight">
                     <span className="ink-highlight">
                       {mode === 'login' ? 'Welcome back' : 'Issue Travel Passport'}

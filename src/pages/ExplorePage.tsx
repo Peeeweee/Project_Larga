@@ -15,6 +15,7 @@ import {
   Loader2,
   Maximize2,
   ArrowLeft,
+  LocateFixed,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { Destination, DestinationCategory } from '../types/larga';
@@ -27,6 +28,7 @@ import {
 import { ConfirmDialog, LargaSelect, Modal, ModeBadge, PillToggle } from '../components/ui/Primitives';
 import { DiscoveryPage } from './DiscoveryPage';
 import { formatMoney, formatShortDate } from '../utils/format';
+import { getTranslations } from '../i18n/translations';
 
 interface GlobalPlaceResult {
   id: string;
@@ -42,6 +44,17 @@ interface GlobalPlaceResult {
 
 const COORD_REGEX = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
 
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export const ExplorePage: React.FC = () => {
   const {
     state,
@@ -55,7 +68,11 @@ export const ExplorePage: React.FC = () => {
     addCustomDestination,
     setActivePage,
     openLogTripModal,
+    pushToast,
   } = useLarga();
+
+  const [checkingInGps, setCheckingInGps] = useState(false);
+  const t = getTranslations(state.settings.language);
 
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
   const discoverSectionRef = useRef<HTMLDivElement | null>(null);
@@ -393,6 +410,74 @@ export const ExplorePage: React.FC = () => {
     }, 180);
   };
 
+  const handleGpsCheckIn = () => {
+    if (checkingInGps) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      pushToast({
+        title: 'GPS unavailable',
+        description: 'Your browser does not support geolocation.',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    setCheckingInGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCheckingInGps(false);
+        const { latitude: lat, longitude: lng } = pos.coords;
+
+        // Find nearest destination in Larga catalog
+        let nearest: Destination | null = null;
+        let nearestDist = Infinity;
+        for (const d of state.destinations) {
+          const dist = haversineKm(lat, lng, d.lat, d.lng);
+          if (dist < nearestDist) {
+            nearestDist = dist;
+            nearest = d;
+          }
+        }
+
+        if (nearest && nearestDist <= 35) {
+          setCustomPin(null);
+          setSelectedId(nearest.id);
+          setZoomPreset('local');
+          setActiveZoomDisplay('local');
+          if (!nearest.visited) {
+            confirmVisit(nearest.id, true);
+            pushToast({
+              title: `GPS Check-In: ${nearest.name}`,
+              description: `Verified ${nearestDist.toFixed(1)} km away and stamped on your Travel Chain.`,
+              variant: 'success',
+            });
+          } else {
+            pushToast({
+              title: `Located near ${nearest.name}`,
+              description: `${nearestDist.toFixed(1)} km away · Already stamped as visited.`,
+              variant: 'info',
+            });
+          }
+        } else {
+          void inspectCoordinates(lat, lng, true);
+          pushToast({
+            title: 'Live GPS location pinned',
+            description: `${lat.toFixed(4)}, ${lng.toFixed(4)} — tap "Save Pin" to add this spot to your map.`,
+            variant: 'info',
+          });
+        }
+      },
+      (err) => {
+        setCheckingInGps(false);
+        pushToast({
+          title: 'Could not get GPS location',
+          description: err.message || 'Location permission was denied or timed out.',
+          variant: 'warning',
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  };
+
   return (
     <div className="space-y-8">
       {/* Unified Explore + Discover Page (No separate toggle tabs) */}
@@ -400,14 +485,28 @@ export const ExplorePage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h1 className="font-sketch text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-              <span className="ink-highlight">Explore the World</span>
+              <span className="ink-highlight">{t.pages.exploreTitle}</span>
             </h1>
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
-              Search any street, city, or country on Earth — pin spots directly into Discover below.
+              {t.pages.exploreSubtitle}
             </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleGpsCheckIn}
+              disabled={checkingInGps}
+              title="Use your device GPS to check in and stamp your current destination"
+              className="larga-btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {checkingInGps ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+              {checkingInGps ? 'Locating...' : 'GPS Check-In'}
+            </button>
             <span className="font-mono-code text-xs font-bold px-3 py-1.5 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)]">
               {metrics.totalDestinationsVisited}/{metrics.totalDestinationsCount} visited ·{' '}
               {metrics.explorationPercent}%

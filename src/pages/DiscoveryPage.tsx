@@ -22,7 +22,7 @@ import {
   Modal,
   ModeIcon,
 } from '../components/ui/Primitives';
-import { formatMoney, formatShortDate, TRANSPORT_MODE_META } from '../utils/format';
+import { addDaysIso, formatMoney, formatShortDate, TRANSPORT_MODE_META } from '../utils/format';
 
 type CollectionTab = 'unexplored' | 'saved' | 'wishlist' | 'budget' | 'friends' | 'all';
 
@@ -79,7 +79,7 @@ export const DiscoveryPage: React.FC<{
   const [confirmEditPinnedOpen, setConfirmEditPinnedOpen] = useState(false);
   const [confirmRemovePinned, setConfirmRemovePinned] = useState<Destination | null>(null);
 
-  const [planDate, setPlanDate] = useState('2027-01-20');
+  const [planDate, setPlanDate] = useState(() => addDaysIso(14));
   const [planMode, setPlanMode] = useState<TransportMode>('bus');
   const [planNotes, setPlanNotes] = useState('');
 

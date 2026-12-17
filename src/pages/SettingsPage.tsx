@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { CurrencyCode, LanguageCode } from '../types/larga';
+import { getTranslations } from '../i18n/translations';
+import { parseOpenTransitRoutes } from '../utils/commuterTools';
 import {
   ConfirmDialog,
   LargaSelect,
@@ -76,6 +78,8 @@ export const SettingsPage: React.FC = () => {
     updateProfile,
     toggleWalletConnection,
     resetDemoData,
+    wipeAllTravelData,
+    importOpenTransitRoutes,
     openAuthScreen,
     startSwitchAccountTransition,
     startSignOutTransition,
@@ -91,6 +95,7 @@ export const SettingsPage: React.FC = () => {
   } = useLarga();
 
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const gtfsInputRef = useRef<HTMLInputElement | null>(null);
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const [bioDraft, setBioDraft] = useState(state.profile.bio);
   const [confirmSaveBioOpen, setConfirmSaveBioOpen] = useState(false);
@@ -172,6 +177,8 @@ export const SettingsPage: React.FC = () => {
   const { settings, profile } = state;
   const [activeSection, setActiveSection] = useState<SettingsSection>('account');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmWipeAllOpen, setConfirmWipeAllOpen] = useState(false);
+  const [newHiddenZone, setNewHiddenZone] = useState('');
   const [confirmPassToggleOpen, setConfirmPassToggleOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [confirmDeleteAccountOpen, setConfirmDeleteAccountOpen] = useState(false);
@@ -207,10 +214,10 @@ export const SettingsPage: React.FC = () => {
       {/* Clean Header */}
       <div>
         <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-          <span className="ink-highlight">Settings</span>
+          <span className="ink-highlight">{getTranslations(settings.language).pages.settingsTitle}</span>
         </h1>
         <p className="text-sm text-[var(--text-secondary)] mt-1">
-          Personalize your theme, currency, privacy, notifications, and Travel Pass ID.
+          {getTranslations(settings.language).pages.settingsSubtitle}
         </p>
       </div>
 
@@ -255,8 +262,8 @@ export const SettingsPage: React.FC = () => {
           })}
         </div>
 
-        {/* Right Active Settings Card (8 cols) */}
-        <div className="lg:col-span-8 larga-surface rounded-3xl overflow-hidden">
+        {/* Right Active Settings Card (8 cols) — overflow-visible so dropdown menus never clip */}
+        <div className="lg:col-span-8 larga-surface rounded-3xl overflow-visible">
           {activeSection === 'account' && (
             <div className="divide-y divide-[var(--border-hairline)]">
               {/* Signed-In Account Summary */}
@@ -567,6 +574,33 @@ export const SettingsPage: React.FC = () => {
                 </button>
               </div>
 
+              {/* Opening Intro Animation Toggle */}
+              <div className="p-6 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">
+                    Skip Opening Animation
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Jump straight into Larga on page reload without playing the 10-second intro.
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={Boolean(settings.skipOpeningIntro)}
+                  onChange={(v) => {
+                    updateSettings({ skipOpeningIntro: v });
+                    try {
+                      localStorage.setItem('larga_skip_intro_pref', v ? '1' : '0');
+                    } catch {
+                      // ignore storage error
+                    }
+                    pushToast({
+                      title: v ? 'Opening intro skipped on startup' : 'Opening intro enabled on startup',
+                      variant: 'info',
+                    });
+                  }}
+                />
+              </div>
+
               {/* Currency, Language & Monthly Budget */}
               <div className="p-6 space-y-4">
                 <div>
@@ -601,7 +635,15 @@ export const SettingsPage: React.FC = () => {
                     </label>
                     <LargaSelect
                       value={settings.language}
-                      onChange={(v) => updateSettings({ language: v as LanguageCode })}
+                      onChange={(v) => {
+                        const lang = v as LanguageCode;
+                        updateSettings({ language: lang });
+                        const label = lang === 'fil' ? 'Filipino' : lang === 'ceb' ? 'Cebuano' : 'English';
+                        pushToast({
+                          title: `Language switched to ${label}`,
+                          variant: 'info',
+                        });
+                      }}
                       options={[
                         { value: 'en', label: 'English' },
                         { value: 'fil', label: 'Filipino' },
@@ -628,6 +670,34 @@ export const SettingsPage: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                {/* Statutory 20% Discount Eligibility (#19) */}
+                <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="font-bold text-[var(--text-primary)]">
+                      Student / Senior / PWD 20% Discount Profile
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      Enables 20% statutory fare benchmarks &amp; discount reminders when logging rides.
+                    </div>
+                  </div>
+                  <div className="w-full sm:w-52">
+                    <LargaSelect
+                      value={settings.discountTier || 'none'}
+                      onChange={(v) =>
+                        updateSettings({
+                          discountTier: v as 'none' | 'student' | 'senior' | 'pwd',
+                        })
+                      }
+                      options={[
+                        { value: 'none', label: 'Regular Commuter' },
+                        { value: 'student', label: 'Student (20% Off)' },
+                        { value: 'senior', label: 'Senior Citizen (20% Off)' },
+                        { value: 'pwd', label: 'PWD (20% Off)' },
+                      ]}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -646,14 +716,32 @@ export const SettingsPage: React.FC = () => {
               <div className="space-y-3 text-xs">
                 {[
                   {
-                    title: 'Optional Location Tracking',
-                    desc: 'Suggest visit confirmations when arriving at a new city.',
+                    title: 'Optional Location Tracking (Off by Default)',
+                    desc: 'Used only when you tap GPS Check-In. Live location is never shared with friends.',
                     checked: settings.locationTracking,
                     onChange: (v: boolean) => updateSettings({ locationTracking: v }),
                   },
                   {
-                    title: 'Share Exploration Map with Friends',
-                    desc: 'Allow accepted friends to compare confirmed places with you.',
+                    title: 'Delay Sharing Until Trips Are Done',
+                    desc: 'Ongoing or planned rides stay private until marked Completed.',
+                    checked: settings.privacy.delaySharingUntilCompleted !== false,
+                    onChange: (v: boolean) =>
+                      updateSettings({
+                        privacy: { ...settings.privacy, delaySharingUntilCompleted: v },
+                      }),
+                  },
+                  {
+                    title: 'City-Level Rounding on Shared Views',
+                    desc: 'Rounds map coordinates to city level (~11 km) on shared friend maps & public passports.',
+                    checked: settings.privacy.cityLevelRounding !== false,
+                    onChange: (v: boolean) =>
+                      updateSettings({
+                        privacy: { ...settings.privacy, cityLevelRounding: v },
+                      }),
+                  },
+                  {
+                    title: 'Share Confirmed Places with Friends',
+                    desc: 'Allow accepted friends to compare visited cities (never live GPS).',
                     checked: settings.privacy.shareMapWithFriends,
                     onChange: (v: boolean) =>
                       updateSettings({
@@ -671,7 +759,7 @@ export const SettingsPage: React.FC = () => {
                   },
                   {
                     title: 'Public Travel Passport Link',
-                    desc: 'Allow anyone with your passport link to view your stamped badges.',
+                    desc: 'Allow anyone with your passport link to view your verified cities & badges.',
                     checked: settings.privacy.publicPassport,
                     onChange: (v: boolean) =>
                       updateSettings({
@@ -696,6 +784,86 @@ export const SettingsPage: React.FC = () => {
                     />
                   </div>
                 ))}
+              </div>
+
+              {/* Hidden Privacy Zones (Home / School / Work) */}
+              <div className="larga-elevated rounded-2xl p-4 space-y-3 text-xs">
+                <div>
+                  <div className="font-bold text-[var(--text-primary)]">
+                    Hidden Privacy Zones (Home &amp; School)
+                  </div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    Places or keywords listed here are automatically hidden from shared maps, feeds, and public passports.
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {(settings.privacy.hiddenZones || ['Home', 'School']).map((zone) => (
+                    <span
+                      key={zone}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[11px] font-bold"
+                    >
+                      {zone}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = (settings.privacy.hiddenZones || ['Home', 'School']).filter(
+                            (z) => z !== zone
+                          );
+                          updateSettings({ privacy: { ...settings.privacy, hiddenZones: next } });
+                        }}
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        aria-label={`Remove ${zone}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newHiddenZone}
+                    onChange={(e) => setNewHiddenZone(e.target.value)}
+                    placeholder="Add zone (e.g. Home, Campus, Matina...)"
+                    className="larga-input flex-1 px-3 py-2 rounded-xl text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trimmed = newHiddenZone.trim();
+                      if (!trimmed) return;
+                      const current = settings.privacy.hiddenZones || ['Home', 'School'];
+                      if (!current.some((z) => z.toLowerCase() === trimmed.toLowerCase())) {
+                        updateSettings({
+                          privacy: { ...settings.privacy, hiddenZones: [...current, trimmed] },
+                        });
+                      }
+                      setNewHiddenZone('');
+                    }}
+                    className="larga-btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    Hide Zone
+                  </button>
+                </div>
+              </div>
+
+              {/* Hashes-Only On-Chain Guarantee + Delete All Data */}
+              <div className="larga-elevated rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="font-bold text-[var(--text-primary)]">
+                    Hashes-Only Blockchain Policy &amp; Data Erasure
+                  </div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    Personal data never goes on-chain (only cryptographic 32-byte hashes). You can wipe all saved trips &amp; stamps anytime.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmWipeAllOpen(true)}
+                  className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  Delete All Travel Data
+                </button>
               </div>
             </div>
           )}
@@ -824,6 +992,38 @@ export const SettingsPage: React.FC = () => {
                     e.target.value = '';
                   }}
                 />
+                <input
+                  ref={gtfsInputRef}
+                  type="file"
+                  accept=".txt,.csv,.json,text/csv,application/json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    const text = await file.text();
+                    const imported = parseOpenTransitRoutes(text, file.name);
+                    if (imported.length === 0) {
+                      pushToast({
+                        title: 'No valid transit routes found',
+                        description: 'Upload a GTFS routes.txt CSV or open transit JSON feed.',
+                        variant: 'warning',
+                      });
+                    } else {
+                      importOpenTransitRoutes(imported);
+                    }
+                  }}
+                />
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => gtfsInputRef.current?.click()}
+                    className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Import Open Transit Data (GTFS / Sakay.ph)
+                  </button>
+                </div>
 
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <button
@@ -908,6 +1108,16 @@ export const SettingsPage: React.FC = () => {
         title="Reset Demo Data?"
         description="This will restore all sample trips, tickets, friends, pinned places, and SHA-256 ledger blocks back to their original defaults."
         confirmLabel="Yes, Reset All"
+      />
+
+      <ConfirmDialog
+        open={confirmWipeAllOpen}
+        onClose={() => setConfirmWipeAllOpen(false)}
+        onConfirm={() => wipeAllTravelData()}
+        actionType="delete"
+        title="Delete All Travel Data?"
+        description="This permanently erases all logged trips, tickets, visited stamps, planned trips, and local chain blocks from this account while keeping your login active."
+        confirmLabel="Yes, Delete All Data"
       />
 
       <ConfirmDialog

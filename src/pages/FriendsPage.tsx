@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   UserPlus,
   Lock,
@@ -11,9 +12,22 @@ import {
   Trash2,
   ArrowUpRight,
   Pencil,
+  Search,
+  Copy,
+  Loader2,
+  Cloud,
+  QrCode,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { SharedTrip, TransportMode } from '../types/larga';
+import { getTranslations } from '../i18n/translations';
+import { isSupabaseConfigured } from '../lib/supabase';
+import {
+  searchCloudTravelers,
+  sendCloudFriendRequest,
+  type CloudTravelerProfile,
+} from '../services/socialSync';
+import { sanitizeDestinationsForSharing } from '../utils/privacy';
 import { TravelMap } from '../components/map/TravelMap';
 import {
   ConfirmDialog,
@@ -25,6 +39,7 @@ import {
 } from '../components/ui/Primitives';
 import {
   ALL_TRANSPORT_MODES,
+  addDaysIso,
   formatDistance,
   formatMoney,
   formatShortDate,
@@ -34,6 +49,8 @@ import {
 export const FriendsPage: React.FC = () => {
   const {
     state,
+    accounts,
+    currentAccount,
     metrics,
     addFriendByHandle,
     acceptFriendRequest,
@@ -43,6 +60,7 @@ export const FriendsPage: React.FC = () => {
     deleteSharedTrip,
     focusDestinationOnMap,
     setActivePage,
+    pushToast,
   } = useLarga();
 
   const activeFriends = state.friends.filter((f) => f.status === 'friend');
@@ -78,14 +96,109 @@ export const FriendsPage: React.FC = () => {
     setEditStCost(String(st.estimatedCostPhp));
     setEditStNotes(st.notes);
   };
+  const [addModalTab, setAddModalTab] = useState<'find' | 'invite' | 'manual'>('find');
   const [newFriendName, setNewFriendName] = useState('');
   const [newFriendHandle, setNewFriendHandle] = useState('');
   const [newFriendLoc, setNewFriendLoc] = useState('Davao City');
+  const [cloudQuery, setCloudQuery] = useState('');
+  const [cloudSearching, setCloudSearching] = useState(false);
+  const [cloudMatches, setCloudMatches] = useState<CloudTravelerProfile[]>([]);
+
+  const existingFriendHandles = useMemo(
+    () => new Set(state.friends.map((f) => f.username.toLowerCase())),
+    [state.friends]
+  );
+
+  // Merge cloud Supabase matches + other local device accounts so disambiguation works online & offline
+  const combinedMatches = useMemo(() => {
+    const q = cloudQuery.trim().replace(/^@+/, '').toLowerCase();
+    const seen = new Set<string>();
+    const results: (CloudTravelerProfile & { source: 'cloud' | 'device' })[] = [];
+
+    for (const m of cloudMatches) {
+      const key = m.username.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ ...m, source: 'cloud' });
+      }
+    }
+
+    if (q.length >= 2) {
+      for (const acct of accounts) {
+        if (acct.id === currentAccount?.id) continue;
+        const hay = `${acct.name} ${acct.username} ${acct.homeCity}`.toLowerCase();
+        const key = acct.username.toLowerCase();
+        if (hay.includes(q) && !seen.has(key)) {
+          seen.add(key);
+          results.push({
+            id: acct.supabaseUserId || acct.id,
+            name: acct.name,
+            username: acct.username,
+            homeCity: acct.homeCity,
+            avatarUrl: acct.avatarUrl,
+            source: 'device',
+          });
+        }
+      }
+    }
+    return results;
+  }, [cloudMatches, accounts, currentAccount?.id, cloudQuery]);
+
+  useEffect(() => {
+    if (!addModalOpen || !isSupabaseConfigured) return;
+    const q = cloudQuery.trim();
+    if (q.length < 2) {
+      setCloudMatches([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setCloudSearching(true);
+      const hits = await searchCloudTravelers(q, currentAccount?.supabaseUserId);
+      if (!cancelled) {
+        setCloudMatches(hits);
+        setCloudSearching(false);
+      }
+    }, 260);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [addModalOpen, cloudQuery, currentAccount?.supabaseUserId]);
+
+  const handleConnectCloudTraveler = async (profile: CloudTravelerProfile) => {
+    if (currentAccount?.supabaseUserId) {
+      const res = await sendCloudFriendRequest(currentAccount.supabaseUserId, profile.id);
+      if (!res.ok && res.error) {
+        pushToast({
+          title: 'Cloud request note',
+          description: res.error,
+          variant: 'info',
+        });
+      }
+    }
+    addFriendByHandle(profile.name, profile.username, profile.homeCity);
+    setCloudQuery('');
+    setCloudMatches([]);
+    setAddModalOpen(false);
+  };
+
+  const handleCopySplitSummary = (st: SharedTrip) => {
+    const headcount = Math.max(1, (st.participantIds?.length || 0) + 1);
+    const perPerson = Math.round(st.estimatedCostPhp / headcount);
+    const text = `Larga Shared Trip · ${st.title}\nRoute/Dest: ${st.destinationName} (${formatShortDate(st.date)})\nTotal Est.: ${formatMoney(st.estimatedCostPhp, state.settings.currency)}\nSplit (${headcount} travelers): ${formatMoney(perPerson, state.settings.currency)} each`;
+    void navigator.clipboard?.writeText(text);
+    pushToast({
+      title: 'Fare split copied',
+      description: `${formatMoney(perPerson, state.settings.currency)} per person (${headcount} travelers).`,
+      variant: 'success',
+    });
+  };
 
   const [tripModalOpen, setTripModalOpen] = useState(false);
   const [tripTitle, setTripTitle] = useState('');
   const [tripDestId, setTripDestId] = useState('iloilo-city');
-  const [tripDate, setTripDate] = useState('2027-01-10');
+  const [tripDate, setTripDate] = useState(() => addDaysIso(10));
   const [tripMode, setTripMode] = useState<TransportMode>('ferry');
   const [tripCost, setTripCost] = useState('2500');
   const [tripNotes, setTripNotes] = useState('');
@@ -197,10 +310,10 @@ export const FriendsPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-            <span className="ink-highlight">Friends</span>
+            <span className="ink-highlight">{getTranslations(state.settings.language).pages.friendsTitle}</span>
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Compare places, plan shared rides, and follow friends&apos; travel updates.
+            {getTranslations(state.settings.language).pages.friendsSubtitle}
           </p>
         </div>
 
@@ -558,7 +671,10 @@ export const FriendsPage: React.FC = () => {
 
                   {comparison.anyMapShared ? (
                     <TravelMap
-                      destinations={state.destinations}
+                      destinations={sanitizeDestinationsForSharing(
+                        state.destinations,
+                        state.settings.privacy
+                      )}
                       theme={state.settings.theme}
                       zoomPreset="national"
                       showRoutes={false}
@@ -649,11 +765,35 @@ export const FriendsPage: React.FC = () => {
                   </div>
                   {st.notes && <p className="text-[var(--text-muted)]">{st.notes}</p>}
                 </div>
-                <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between">
-                  <span className="text-[var(--text-muted)]">Created by {st.createdBy}</span>
-                  <span className="font-mono-code text-base font-bold text-[var(--text-primary)]">
-                    Est. {formatMoney(st.estimatedCostPhp, state.settings.currency)}
-                  </span>
+                <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--text-muted)]">
+                      Created by {st.createdBy} · {Math.max(1, (st.participantIds?.length || 0) + 1)} travelers
+                    </span>
+                    <span className="font-mono-code text-base font-bold text-[var(--text-primary)]">
+                      Est. {formatMoney(st.estimatedCostPhp, state.settings.currency)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-elevated)] px-3 py-2">
+                    <span className="text-[11px] text-[var(--text-secondary)]">
+                      Per-person split:{' '}
+                      <strong className="font-mono-code text-[var(--text-primary)]">
+                        {formatMoney(
+                          Math.round(
+                            st.estimatedCostPhp / Math.max(1, (st.participantIds?.length || 0) + 1)
+                          ),
+                          state.settings.currency
+                        )}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopySplitSummary(st)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-primary)] hover:underline cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" /> Copy Split
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -693,63 +833,269 @@ export const FriendsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Add Friend Modal */}
+      {/* Add Friend Modal — Unique ID / @username Search, My Invite QR, and Manual Fallback */}
       <Modal
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         title="Add a Friend"
-        subtitle="Connect with fellow travelers to compare maps and plan shared rides."
+        subtitle="Find travelers by unique @username or Passport ID — no guessing between similar names."
       >
-        <form onSubmit={handleAddFriend} className="space-y-3.5 text-xs">
-          <div>
-            <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Full Name</label>
-            <input
-              type="text"
-              value={newFriendName}
-              onChange={(e) => setNewFriendName(e.target.value)}
-              placeholder="e.g. Bianca Cruz"
-              className="larga-input w-full px-3 py-2.5 rounded-xl font-semibold"
-              required
+        <div className="space-y-4 text-xs">
+          <div className="flex justify-center">
+            <PillToggle
+              size="sm"
+              value={addModalTab}
+              onChange={setAddModalTab}
+              options={[
+                { value: 'find', label: 'Find by ID / @handle' },
+                { value: 'invite', label: 'My Invite QR' },
+                { value: 'manual', label: 'Manual Add' },
+              ]}
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Username</label>
-              <input
-                type="text"
-                value={newFriendHandle}
-                onChange={(e) => setNewFriendHandle(e.target.value)}
-                placeholder="e.g. @biancacruz"
-                className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code"
-                required
-              />
+
+          {/* TAB 1: SEARCH BY UNIQUE @USERNAME OR PASSPORT ID */}
+          {addModalTab === 'find' && (
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={cloudQuery}
+                  onChange={(e) => setCloudQuery(e.target.value)}
+                  placeholder="Search @username, Passport ID (LRG-PH-...), or name..."
+                  className="larga-input w-full pl-9 pr-9 py-2.5 rounded-xl text-xs font-medium"
+                  autoFocus
+                />
+                {cloudSearching && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--text-muted)] absolute right-3.5 top-1/2 -translate-y-1/2" />
+                )}
+              </div>
+
+              {combinedMatches.length > 0 ? (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                  {combinedMatches.map((m) => {
+                    const alreadyAdded = existingFriendHandles.has(m.username.toLowerCase());
+                    const initials = m.name
+                      .split(/\s+/)
+                      .map((p) => p[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <div
+                        key={`${m.source}-${m.id}`}
+                        className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] flex items-center justify-center text-[11px] font-extrabold shrink-0 overflow-hidden">
+                            {m.avatarUrl ? (
+                              <img src={m.avatarUrl} alt={m.name} className="w-full h-full object-cover" />
+                            ) : (
+                              initials
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-[var(--text-primary)] truncate flex items-center gap-1.5">
+                              <span>{m.name}</span>
+                              {m.passportId && (
+                                <span className="text-[9px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                                  {m.passportId}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate flex items-center gap-1.5">
+                              <span>{m.username}</span>
+                              <span>·</span>
+                              <span>{m.homeCity}</span>
+                              {m.source === 'cloud' && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px]">
+                                  · <Cloud className="w-2.5 h-2.5" /> Cloud
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        {alreadyAdded ? (
+                          <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-muted)] shrink-0">
+                            Connected
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleConnectCloudTraveler(m)}
+                            className="larga-btn-primary px-3.5 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer"
+                          >
+                            Connect
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : cloudQuery.trim().length >= 2 && !cloudSearching ? (
+                <div className="larga-elevated rounded-2xl p-4 text-center space-y-2">
+                  <div className="font-bold text-[var(--text-primary)]">
+                    No account matched &ldquo;{cloudQuery}&rdquo;
+                  </div>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Ask your friend for their unique <strong>@username</strong> or <strong>Passport ID</strong>, or share your Invite QR in the next tab.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const raw = cloudQuery.trim();
+                      if (raw.startsWith('@')) {
+                        setNewFriendHandle(raw);
+                      } else {
+                        setNewFriendName(raw);
+                      }
+                      setAddModalTab('manual');
+                    }}
+                    className="larga-btn-secondary px-3.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer"
+                  >
+                    Add manually instead →
+                  </button>
+                </div>
+              ) : (
+                <div className="larga-elevated rounded-2xl p-4 text-[11px] text-[var(--text-secondary)] space-y-1.5">
+                  <div className="font-bold text-[var(--text-primary)]">
+                    Disambiguate similar names easily
+                  </div>
+                  <p>
+                    Every traveler has a unique <strong>@username</strong>, <strong>Passport ID</strong>, avatar, and home city so you always connect with the right person.
+                  </p>
+                </div>
+              )}
             </div>
-            <div>
-              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Home City</label>
-              <input
-                type="text"
-                value={newFriendLoc}
-                onChange={(e) => setNewFriendLoc(e.target.value)}
-                className="larga-input w-full px-3 py-2.5 rounded-xl"
-              />
+          )}
+
+          {/* TAB 2: MY INVITE QR & UNIQUE CODE */}
+          {addModalTab === 'invite' && (
+            <div className="larga-elevated rounded-2xl p-5 text-center space-y-4">
+              <div className="inline-block p-3 bg-white rounded-2xl border-2 border-[var(--border-strong)]">
+                <QRCodeSVG
+                  value={`${window.location.origin}${window.location.pathname}?passport=${encodeURIComponent(
+                    state.profile.username.replace(/^@/, '')
+                  )}`}
+                  size={140}
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="font-bold text-sm text-[var(--text-primary)]">{state.profile.name}</div>
+                <div className="font-mono-code text-xs text-[var(--text-secondary)]">
+                  {state.profile.username} · {state.profile.passportId}
+                </div>
+              </div>
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(state.profile.passportId);
+                    pushToast({
+                      title: 'Passport ID copied',
+                      description: `Share ${state.profile.passportId} so friends find your exact account.`,
+                      variant: 'success',
+                    });
+                  }}
+                  className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copy Passport ID
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}${window.location.pathname}?passport=${encodeURIComponent(
+                      state.profile.username.replace(/^@/, '')
+                    )}`;
+                    void navigator.clipboard?.writeText(url);
+                    pushToast({
+                      title: 'Friend invite link copied',
+                      description: url,
+                      variant: 'success',
+                    });
+                  }}
+                  className="larga-btn-primary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5" /> Copy Invite Link
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setAddModalOpen(false)}
-              className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+          )}
+
+          {/* TAB 3: MANUAL / OFFLINE FALLBACK */}
+          {addModalTab === 'manual' && (
+            <form
+              onSubmit={(e) => {
+                const normalized = newFriendHandle.trim().startsWith('@')
+                  ? newFriendHandle.trim().toLowerCase()
+                  : `@${newFriendHandle.trim().toLowerCase()}`;
+                if (existingFriendHandles.has(normalized)) {
+                  e.preventDefault();
+                  pushToast({
+                    title: 'Already connected',
+                    description: `${normalized} is already in your Friends list.`,
+                    variant: 'warning',
+                  });
+                  return;
+                }
+                handleAddFriend(e);
+              }}
+              className="space-y-3.5"
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer"
-            >
-              Connect Friend
-            </button>
-          </div>
-        </form>
+              <div>
+                <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Full Name</label>
+                <input
+                  type="text"
+                  value={newFriendName}
+                  onChange={(e) => setNewFriendName(e.target.value)}
+                  placeholder="e.g. Bianca Cruz"
+                  className="larga-input w-full px-3 py-2.5 rounded-xl font-semibold"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                    Unique @username
+                  </label>
+                  <input
+                    type="text"
+                    value={newFriendHandle}
+                    onChange={(e) => setNewFriendHandle(e.target.value)}
+                    placeholder="e.g. @biancacruz"
+                    className="larga-input w-full px-3 py-2.5 rounded-xl font-mono-code"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[var(--text-secondary)] mb-1.5">Home City</label>
+                  <input
+                    type="text"
+                    value={newFriendLoc}
+                    onChange={(e) => setNewFriendLoc(e.target.value)}
+                    className="larga-input w-full px-3 py-2.5 rounded-xl"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="larga-btn-secondary px-4 py-2 rounded-full font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="larga-btn-primary px-5 py-2 rounded-full font-bold cursor-pointer"
+                >
+                  Connect Friend
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </Modal>
 
       {/* Plan Shared Trip Modal */}

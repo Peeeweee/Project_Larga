@@ -19,8 +19,19 @@ import {
   formatDistance,
   formatMoney,
   formatShortDate,
+  todayIso,
   TRANSPORT_MODE_META,
 } from '../utils/format';
+import {
+  computeCommuterStreaks,
+  computeRouteRegulars,
+  evaluateByaheBingo,
+} from '../utils/engagement';
+import {
+  Campfire as JigCampfire,
+  Calendar as JigCalendar,
+  Trophy as JigTrophy,
+} from 'jiggicons-react';
 
 /** Compact circular SVG progress ring for Archipelago Passport Stamps */
 const StampRing: React.FC<{ pct: number; label: string; countText: string }> = ({
@@ -99,6 +110,8 @@ export const DashboardPage: React.FC = () => {
     focusDestinationOnMap,
     toggleWishlist,
     openLogTripModal,
+    addJourney,
+    pushToast,
   } = useLarga();
 
   const currency = state.settings.currency;
@@ -123,13 +136,68 @@ export const DashboardPage: React.FC = () => {
   }, [state.tickets]);
 
   const [passIndex, setPassIndex] = useState(0);
+  const streaks = useMemo(() => computeCommuterStreaks(state), [state]);
+  const byaheBingo = useMemo(() => evaluateByaheBingo(state), [state]);
+
+  // 1-Tap "Usual Commute" preset derived from most frequent route
+  const usualCommute = useMemo(() => {
+    if (state.journeys.length === 0) return null;
+    const regulars = computeRouteRegulars(state.journeys);
+    const top = regulars[0];
+    if (!top) return null;
+    const sample = state.journeys.find(
+      (j) => `${j.originId}->${j.destinationId}` === top.routeKey
+    );
+    if (!sample) return null;
+    return { sample, regular: top };
+  }, [state.journeys]);
+
+  const handleQuickLogUsualCommute = (reverse = false) => {
+    if (!usualCommute) return;
+    const { sample } = usualCommute;
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const hasDiscount = (state.settings.discountTier || 'none') !== 'none';
+    const farePhp = hasDiscount ? Math.round(sample.farePhp * 0.8) : sample.farePhp;
+    const discountSavedPhp = hasDiscount ? Math.max(0, sample.farePhp - farePhp) : undefined;
+
+    const origId = reverse ? sample.destinationId : sample.originId;
+    const origName = reverse ? sample.destinationName : sample.originName;
+    const destId = reverse ? sample.originId : sample.destinationId;
+    const destName = reverse ? sample.originName : sample.destinationName;
+
+    addJourney({
+      originId: origId,
+      originName: origName,
+      destinationId: destId,
+      destinationName: destName,
+      mode: sample.mode,
+      operator: sample.operator,
+      farePhp,
+      distanceKm: sample.distanceKm,
+      date: todayIso(),
+      time: hhmm,
+      status: 'completed',
+      expenseSource: 'manual',
+      notes: reverse ? '1-tap return commute logged from Home.' : '1-tap usual commute logged from Home.',
+      discountApplied: hasDiscount,
+      discountSavedPhp,
+      visitConfirmed: true,
+    });
+    pushToast({
+      title: `Logged ${origName} → ${destName}`,
+      description: `${formatMoney(farePhp, currency)}${hasDiscount ? ' (20% discount applied)' : ''} · Streaks & Byahe Bingo updated.`,
+      variant: 'success',
+    });
+  };
   const safePassIndex =
     upcomingTickets.length > 0 ? Math.min(passIndex, upcomingTickets.length - 1) : 0;
   const nextTicket = upcomingTickets[safePassIndex] || state.tickets[0] || null;
   const isShowingUpcoming = upcomingTickets.length > 0;
 
   const getCountdownLabel = (dateStr: string) => {
-    const today = new Date('2026-12-07T00:00:00');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
     const target = new Date(`${dateStr}T00:00:00`);
     const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
     if (Number.isNaN(diffDays)) return '';
@@ -220,6 +288,124 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* 2. Unified "Explorer Pulse" Strip */}
+      {state.journeys.length === 0 && (
+        <div className="larga-surface rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-mono-code font-bold uppercase tracking-widest text-[var(--text-muted)]">
+                First 60 Seconds on Larga
+              </div>
+              <h2 className="font-sketch text-2xl font-bold text-[var(--text-primary)] mt-0.5">
+                Start your verified Travel Passport
+              </h2>
+            </div>
+            <span className="text-[11px] font-mono-code font-bold px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] self-start sm:self-auto">
+              0 / 3 quick steps
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <button
+              type="button"
+              onClick={() => setActivePage('scan')}
+              className="larga-elevated rounded-2xl p-4 text-left space-y-1 cursor-pointer"
+            >
+              <div className="font-mono-code text-[10px] text-[var(--text-muted)]">STEP 01</div>
+              <div className="font-bold text-[var(--text-primary)]">Scan or log your first ride</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">
+                Upload a ticket photo, scan a QR/PDF417 pass, or log a quick jeepney/bus ride.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePage('settings')}
+              className="larga-elevated rounded-2xl p-4 text-left space-y-1 cursor-pointer"
+            >
+              <div className="font-mono-code text-[10px] text-[var(--text-muted)]">STEP 02</div>
+              <div className="font-bold text-[var(--text-primary)]">Set budget &amp; 20% discount</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">
+                Configure your monthly commute budget, language, and Student/Senior/PWD discount.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePage('explore')}
+              className="larga-elevated rounded-2xl p-4 text-left space-y-1 cursor-pointer"
+            >
+              <div className="font-mono-code text-[10px] text-[var(--text-muted)]">STEP 03</div>
+              <div className="font-bold text-[var(--text-primary)]">Stamp your first city</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">
+                Pin a visited destination or tap GPS Check-In to seal your first map stamp.
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 flex-wrap text-xs">
+        <button
+          type="button"
+          onClick={() => setActivePage('challenges')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+        >
+          <JigCampfire size={15} className="shrink-0" />
+          <span>{streaks.daysUnderBudgetStreak}d under-budget streak</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePage('challenges')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-surface)] font-bold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+        >
+          <JigCalendar size={15} className="shrink-0" />
+          <span>{streaks.weeksLoggingStreak}w logging streak</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePage('challenges')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-surface)] font-bold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+        >
+          <JigTrophy size={15} className="shrink-0" />
+          <span>Byahe Bingo: {byaheBingo.completedCount}/9 ({byaheBingo.completedLines.length} lines)</span>
+        </button>
+      </div>
+
+      {/* 1-Tap "Log My Usual Commute" Bar */}
+      {usualCommute && (
+        <div className="larga-surface rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] flex items-center justify-center shrink-0">
+              <ModeIcon mode={usualCommute.sample.mode} className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[10px] font-mono-code font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                Usual Commute · {usualCommute.regular.ridesCount}/20 Regular
+              </div>
+              <div className="font-bold text-sm text-[var(--text-primary)] truncate">
+                {usualCommute.sample.originName} → {usualCommute.sample.destinationName}{' '}
+                <span className="font-mono-code text-xs font-normal text-[var(--text-secondary)]">
+                  · {formatMoney(usualCommute.sample.farePhp, currency)} · {usualCommute.sample.operator}
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleQuickLogUsualCommute(false)}
+              className="larga-btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer"
+            >
+              +1 Tap Log Ride
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickLogUsualCommute(true)}
+              className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer"
+            >
+              Going Home ⇄
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="larga-surface rounded-3xl p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
         <button
           type="button"

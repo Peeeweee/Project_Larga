@@ -18,6 +18,9 @@ import {
   Camera,
   Loader2,
   Receipt,
+  Download,
+  Image as ImageIcon,
+  Layers,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { ExpenseSource, Journey, JourneyStatus, TransportMode } from '../types/larga';
@@ -35,11 +38,14 @@ import {
   formatDistance,
   formatMoney,
   formatShortDate,
+  todayIso,
   TRANSPORT_MODE_META,
 } from '../utils/format';
 import { getCarriersForOrigin } from '../data/carriers';
 import { scanTicketImageLocally } from '../utils/ocrScanner';
 import { compressAvatarFile } from '../utils/accounts';
+import { getTranslations } from '../i18n/translations';
+import { checkLtfrbFare, openReimbursementPdfReport } from '../utils/commuterTools';
 
 interface JourneyFormState {
   originId: string;
@@ -54,6 +60,10 @@ interface JourneyFormState {
   expenseSource: ExpenseSource;
   linkedTicketId: string;
   notes: string;
+  tripGroup: string;
+  discountApplied: boolean;
+  photoLabel: string;
+  photoUrl?: string;
   receiptUrl?: string;
   visitConfirmed: boolean;
 }
@@ -65,12 +75,16 @@ const DEFAULT_FORM: JourneyFormState = {
   operator: 'Bachelor Express',
   farePhp: '140',
   distanceKm: '55',
-  date: '2026-12-07',
+  date: todayIso(),
   time: '08:30',
   status: 'completed',
   expenseSource: 'manual',
   linkedTicketId: '',
   notes: '',
+  tripGroup: '',
+  discountApplied: false,
+  photoLabel: '',
+  photoUrl: undefined,
   receiptUrl: undefined,
   visitConfirmed: true,
 };
@@ -164,6 +178,8 @@ export const JourneysPage: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<JourneyFormState>(DEFAULT_FORM);
   const [detailJourney, setDetailJourney] = useState<Journey | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
+  const memoryPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [confirmDeleteJourney, setConfirmDeleteJourney] = useState<Journey | null>(null);
   const [pendingEditPayload, setPendingEditPayload] = useState<{
     id: string;
@@ -188,7 +204,7 @@ export const JourneysPage: React.FC = () => {
         if (dateTo && j.date > dateTo) return false;
         if (search.trim()) {
           const q = search.toLowerCase();
-          const hay = `${j.originName} ${j.destinationName} ${j.operator} ${j.notes}`.toLowerCase();
+          const hay = `${j.originName} ${j.destinationName} ${j.operator} ${j.notes} ${j.tripGroup || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -258,6 +274,10 @@ export const JourneysPage: React.FC = () => {
       expenseSource: j.expenseSource,
       linkedTicketId: j.linkedTicketId || '',
       notes: j.notes,
+      tripGroup: j.tripGroup || '',
+      discountApplied: Boolean(j.discountApplied),
+      photoLabel: j.photoLabel || '',
+      photoUrl: j.photoUrl,
       receiptUrl: j.receiptUrl,
       visitConfirmed: j.visitConfirmed,
     });
@@ -270,6 +290,9 @@ export const JourneysPage: React.FC = () => {
     const dest = state.destinations.find((d) => d.id === form.destinationId);
     if (!origin || !dest) return;
 
+    const numericFare = Math.max(0, Number(form.farePhp) || 0);
+    const discountSavedPhp = form.discountApplied ? Math.round(numericFare * 0.25) : 0;
+
     const payload = {
       originId: origin.id,
       originName: origin.name,
@@ -277,7 +300,7 @@ export const JourneysPage: React.FC = () => {
       destinationName: dest.name,
       mode: form.mode,
       operator: form.operator.trim() || 'Local Transit Operator',
-      farePhp: Math.max(0, Number(form.farePhp) || 0),
+      farePhp: numericFare,
       distanceKm: Math.max(0, Number(form.distanceKm) || 0),
       date: form.date,
       time: form.time,
@@ -285,6 +308,11 @@ export const JourneysPage: React.FC = () => {
       expenseSource: form.linkedTicketId ? ('ticket' as const) : form.expenseSource,
       linkedTicketId: form.linkedTicketId || undefined,
       notes: form.notes.trim(),
+      tripGroup: form.tripGroup.trim() || undefined,
+      discountApplied: form.discountApplied,
+      discountSavedPhp: discountSavedPhp || undefined,
+      photoLabel: form.photoLabel.trim() || undefined,
+      photoUrl: form.photoUrl,
       receiptUrl: form.receiptUrl,
       visitConfirmed: form.visitConfirmed,
     };
@@ -297,8 +325,89 @@ export const JourneysPage: React.FC = () => {
     setFormOpen(false);
   };
 
+  const existingTripGroups = useMemo(() => {
+    const set = new Set<string>();
+    for (const j of state.journeys) {
+      if (j.tripGroup?.trim()) set.add(j.tripGroup.trim());
+    }
+    return Array.from(set).sort();
+  }, [state.journeys]);
+
+  const handleAttachMemoryPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressAvatarFile(file);
+      setForm((f) => ({
+        ...f,
+        photoUrl: compressed,
+        photoLabel: f.photoLabel || file.name.replace(/\.[^.]+$/, ''),
+      }));
+    } catch {
+      pushToast({
+        title: 'Could not attach photo',
+        description: 'Please pick a JPG, PNG, or WebP image.',
+        variant: 'warning',
+      });
+    }
+  };
+
   const currency = state.settings.currency;
+  const t = getTranslations(state.settings.language);
   const hasFilters = Boolean(search || modeFilter !== 'all' || dateFrom || dateTo);
+
+  const handleExportTripsCsv = () => {
+    const escapeCsv = (val: string | number | boolean | undefined) => {
+      const str = String(val ?? '');
+      return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const headers = [
+      'Date',
+      'Time',
+      'Origin',
+      'Destination',
+      'Mode',
+      'Operator',
+      'DistanceKm',
+      'FarePHP',
+      'Status',
+      'VisitConfirmed',
+      'Source',
+      'Notes',
+    ];
+    const rows = filteredJourneys.map((j) =>
+      [
+        j.date,
+        j.time,
+        j.originName,
+        j.destinationName,
+        j.mode,
+        j.operator,
+        j.distanceKm,
+        j.farePhp,
+        j.status,
+        j.visitConfirmed ? 'Yes' : 'No',
+        j.expenseSource,
+        j.notes,
+      ]
+        .map(escapeCsv)
+        .join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `larga-trips-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast({
+      title: 'Trip logbook exported (CSV)',
+      description: `${filteredJourneys.length} ${filteredJourneys.length === 1 ? 'trip' : 'trips'} downloaded.`,
+      variant: 'success',
+    });
+  };
   const selectedOriginDest = state.destinations.find((d) => d.id === form.originId) || null;
   const matchedCarriers = useMemo(
     () => getCarriersForOrigin(form.mode, selectedOriginDest),
@@ -311,10 +420,10 @@ export const JourneysPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-            <span className="ink-highlight">My Trips</span>
+            <span className="ink-highlight">{t.pages.journeysTitle}</span>
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Your personal travel logbook of rides, fares, carriers, and confirmed stops.
+            {t.pages.journeysSubtitle}
           </p>
         </div>
 
@@ -328,6 +437,36 @@ export const JourneysPage: React.FC = () => {
               { value: 'table', label: 'Table' },
             ]}
           />
+          <button
+            type="button"
+            onClick={() => {
+              const blocks = state.ledgerBlocks || [];
+              openReimbursementPdfReport({
+                travelerName: state.profile.name,
+                username: state.profile.username,
+                passportId: state.profile.passportId,
+                journeys: filteredJourneys,
+                currency,
+                chainHeadHash: blocks.length > 0 ? blocks[blocks.length - 1].blockHash : undefined,
+                dateRangeLabel:
+                  dateFrom || dateTo ? `${dateFrom || 'Start'} to ${dateTo || 'Present'}` : 'Filtered Trips',
+              });
+            }}
+            disabled={filteredJourneys.length === 0}
+            className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            PDF Report
+          </button>
+          <button
+            type="button"
+            onClick={handleExportTripsCsv}
+            disabled={filteredJourneys.length === 0}
+            className="larga-btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
           <button
             type="button"
             onClick={() => setActivePage('scan')}
@@ -558,6 +697,21 @@ export const JourneysPage: React.FC = () => {
                         {j.linkedTicketId && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] font-bold text-[10px]">
                             <TicketIcon className="w-2.5 h-2.5" /> Ticket Stamp
+                          </span>
+                        )}
+                        {j.tripGroup && (
+                          <button
+                            type="button"
+                            onClick={() => setSearch(j.tripGroup || '')}
+                            title="Filter by this trip group"
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] font-bold text-[10px] hover:bg-[var(--bg-elevated)] cursor-pointer"
+                          >
+                            <Layers className="w-2.5 h-2.5" /> {j.tripGroup}
+                          </button>
+                        )}
+                        {j.photoUrl && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] font-semibold text-[10px]">
+                            <ImageIcon className="w-2.5 h-2.5" /> Photo
                           </span>
                         )}
                         {!j.visitConfirmed && (
@@ -1041,6 +1195,121 @@ export const JourneysPage: React.FC = () => {
             </div>
           </div>
 
+          {/* "Tama ba singil?" LTFRB Fare Checker (#18) + 20% Statutory Discount (#19) */}
+          {(() => {
+            const hasDiscountProfile = (state.settings.discountTier || 'none') !== 'none';
+            const check = checkLtfrbFare(
+              form.mode,
+              Number(form.distanceKm) || 1,
+              Number(form.farePhp) || 0,
+              form.discountApplied || hasDiscountProfile
+            );
+            return (
+              <div className="larga-elevated rounded-2xl p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-[var(--text-primary)]">
+                      Tama ba singil? · {check.verdict}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {check.guideNote}
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono-code font-bold uppercase px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] shrink-0">
+                    {check.status === 'high' ? 'Check Fare' : check.status === 'na' ? 'Tariff' : 'LTFRB OK'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-hairline)]">
+                  <div>
+                    <div className="font-bold text-[var(--text-primary)]">
+                      20% Student / Senior / PWD Discount Applied
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {hasDiscountProfile
+                        ? `Eligible (${state.settings.discountTier?.toUpperCase()}) · Remember to show your ID!`
+                        : 'Toggle on if your 20% statutory fare discount was honored.'}
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={form.discountApplied}
+                    onChange={(v) => setForm((f) => ({ ...f, discountApplied: v }))}
+                    label="20% discount applied"
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Multi-Leg Trip Group + Photo Memory */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                Trip Group / Itinerary (Optional)
+              </label>
+              <input
+                type="text"
+                list="larga-trip-groups"
+                value={form.tripGroup}
+                onChange={(e) => setForm((f) => ({ ...f, tripGroup: e.target.value }))}
+                placeholder="e.g. Bohol Weekend 2026"
+                className="larga-input w-full px-3 py-2.5 rounded-xl text-xs"
+              />
+              <datalist id="larga-trip-groups">
+                {existingTripGroups.map((grp) => (
+                  <option key={grp} value={grp} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
+                Trip Photo Memory (Optional)
+              </label>
+              <input
+                ref={memoryPhotoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleAttachMemoryPhoto(e)}
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => memoryPhotoInputRef.current?.click()}
+                  className="larga-btn-secondary px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  {form.photoUrl ? 'Change photo' : 'Attach photo'}
+                </button>
+                {form.photoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, photoUrl: undefined, photoLabel: '' }))}
+                    className="text-[11px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              {form.photoUrl && (
+                <div className="mt-2 flex items-center gap-2">
+                  <img
+                    src={form.photoUrl}
+                    alt="Memory preview"
+                    className="w-10 h-10 rounded-lg object-cover border border-[var(--border-hairline)] shrink-0"
+                  />
+                  <input
+                    type="text"
+                    value={form.photoLabel}
+                    onChange={(e) => setForm((f) => ({ ...f, photoLabel: e.target.value }))}
+                    placeholder="Photo caption..."
+                    className="larga-input flex-1 px-2.5 py-1.5 rounded-lg text-[11px]"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Notes */}
           <div>
             <label className="block font-bold text-[var(--text-secondary)] mb-1.5">
@@ -1132,10 +1401,41 @@ export const JourneysPage: React.FC = () => {
                 </div>
               </div>
             </div>
+            {detailJourney.tripGroup && (
+              <div className="larga-elevated rounded-xl p-3 flex items-center justify-between gap-2">
+                <span className="text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5" /> Trip Group
+                </span>
+                <span className="font-bold text-[var(--text-primary)]">{detailJourney.tripGroup}</span>
+              </div>
+            )}
             {detailJourney.notes && (
               <div className="larga-elevated rounded-xl p-3">
                 <div className="text-[var(--text-muted)] mb-1">Notes</div>
                 <p className="text-[var(--text-primary)]">{detailJourney.notes}</p>
+              </div>
+            )}
+            {detailJourney.photoUrl && (
+              <div className="larga-elevated rounded-2xl p-3 space-y-2">
+                <div className="font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5" /> {detailJourney.photoLabel || 'Trip Photo Memory'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxImage({
+                      url: detailJourney.photoUrl!,
+                      caption: detailJourney.photoLabel || `${detailJourney.originName} → ${detailJourney.destinationName}`,
+                    })
+                  }
+                  className="block w-full cursor-zoom-in"
+                >
+                  <img
+                    src={detailJourney.photoUrl}
+                    alt={detailJourney.photoLabel || 'Trip memory'}
+                    className="w-full max-h-52 object-cover rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
+                  />
+                </button>
               </div>
             )}
             {detailJourney.receiptUrl && (
@@ -1143,11 +1443,22 @@ export const JourneysPage: React.FC = () => {
                 <div className="font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
                   <Receipt className="w-3.5 h-3.5" /> Attached Receipt Proof
                 </div>
-                <img
-                  src={detailJourney.receiptUrl}
-                  alt="Trip receipt"
-                  className="w-full max-h-48 object-contain rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxImage({
+                      url: detailJourney.receiptUrl!,
+                      caption: `Receipt · ${detailJourney.operator} (${formatShortDate(detailJourney.date)})`,
+                    })
+                  }
+                  className="block w-full cursor-zoom-in"
+                >
+                  <img
+                    src={detailJourney.receiptUrl}
+                    alt="Trip receipt"
+                    className="w-full max-h-48 object-contain rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
+                  />
+                </button>
               </div>
             )}
 
@@ -1168,6 +1479,33 @@ export const JourneysPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      {/* Fullscreen Photo / Receipt Lightbox */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 text-white hover:bg-white/25 cursor-pointer"
+            aria-label="Close photo preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.caption}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[82vh] rounded-2xl object-contain border border-white/20"
+          />
+          <div className="mt-3 text-xs font-bold text-white/90 text-center">
+            {lightboxImage.caption}
+          </div>
+        </div>
+      )}
+
       {/* Confirm Delete Trip Dialog */}
       <ConfirmDialog
         open={Boolean(confirmDeleteJourney)}
