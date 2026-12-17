@@ -75,7 +75,7 @@ export function PillToggle<T extends string>({
 }) {
   return (
     <div
-      className="inline-flex items-center rounded-full border border-[var(--border-strong)] p-0.5 bg-[var(--bg-canvas)]"
+      className="inline-flex items-center shrink-0 rounded-full border border-[var(--border-strong)] p-0.5 bg-[var(--bg-canvas)]"
       role="radiogroup"
     >
       {options.map((opt) => {
@@ -87,7 +87,7 @@ export function PillToggle<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(opt.value)}
-            className={`rounded-full font-medium transition-all cursor-pointer ${
+            className={`rounded-full font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-1.5 text-sm'
             } ${
               active

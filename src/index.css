@@ -101,20 +101,18 @@ body,
 
 .larga-elevated:hover {
   border-color: var(--border-strong);
-  transform: translate(-2px, -2px);
-  box-shadow: 4px 4.5px 0px var(--border-strong);
+  box-shadow: 2px 2.5px 0px var(--border-hairline);
 }
 
 .larga-dropzone {
   background-color: var(--bg-surface);
   border: 2px dashed var(--border-strong);
-  transition: background-color 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
+  transition: background-color 150ms ease, box-shadow 160ms ease;
 }
 
 .larga-dropzone:hover {
   background-color: var(--bg-elevated);
-  transform: translate(-3px, -3px);
-  box-shadow: 6px 7px 0px var(--border-strong);
+  box-shadow: 3px 3.5px 0px var(--border-hairline);
 }
 
 .larga-divider {
@@ -134,8 +132,7 @@ body,
 
 .larga-input:focus {
   outline: none;
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3.5px 0px var(--border-strong);
+  box-shadow: 2px 2.5px 0px var(--border-strong);
 }
 
 /* Tactile ink-press buttons with passing-headlight sheen sweep & sharp ink-lift */
@@ -187,12 +184,12 @@ body,
 }
 
 .larga-btn-primary:hover {
-  transform: translate(-2.5px, -3px);
-  box-shadow: 5px 6px 0px var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: 3px 3.5px 0px var(--border-strong);
 }
 
 .larga-btn-primary:active {
-  transform: translate(1px, 1px);
+  transform: translateY(0px);
   box-shadow: none;
 }
 
@@ -201,13 +198,13 @@ body,
   color: var(--text-primary);
   border: 1.5px solid var(--border-strong);
   box-shadow: var(--ink-shadow-sm);
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, box-shadow 140ms ease;
+  transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .larga-btn-secondary:hover {
   background-color: var(--bg-elevated);
-  transform: translate(-2.5px, -3px);
-  box-shadow: 4.5px 5.5px 0px var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: 3px 3.5px 0px var(--border-strong);
 }
 
 .larga-btn-secondary:active {

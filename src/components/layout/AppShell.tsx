@@ -1,14 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ScanLine,
-  LayoutDashboard,
-  Map as MapIcon,
   Route,
-  Ticket,
-  BarChart3,
-  Users,
-  Trophy,
-  UserCircle2,
   Settings,
   Menu,
   X,
@@ -21,29 +14,51 @@ import {
   UserPlus,
   Check,
   ChevronsUpDown,
-  Bell,
   Trash2,
   Search,
+  WifiOff,
+  Download,
+  UserCircle2,
+  Compass,
 } from 'lucide-react';
+import {
+  Bell as JigBell,
+  Diamond as JigDiamond,
+  Handshake as JigHandshake,
+  Home as JigHome,
+  Map as JigMap,
+  Money as JigMoney,
+  Receipt as JigReceipt,
+  Trophy as JigTrophy,
+} from 'jiggicons-react';
 import type { PageId } from '../../types/larga';
 import { useLarga } from '../../context/LargaContext';
 import { ConfirmDialog } from '../ui/Primitives';
 import { LargaLogo } from '../ui/LargaLogo';
 import { CommandSearch } from './CommandSearch';
+import { GuidedDemoTour } from '../tour/GuidedDemoTour';
+import { MilestoneCelebrationModal } from '../ui/MilestoneCelebrationModal';
 import type { LargaAccount } from '../../utils/accounts';
+import { getTranslations } from '../../i18n/translations';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 const SIDEBAR_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
   { id: 'scan', label: 'Scan Ticket', icon: <ScanLine className="w-4 h-4" /> },
-  { id: 'dashboard', label: 'Home', icon: <LayoutDashboard className="w-4 h-4" /> },
-  { id: 'explore', label: 'Explore', icon: <MapIcon className="w-4 h-4" /> },
+  { id: 'dashboard', label: 'Home', icon: <JigHome size={16} /> },
+  { id: 'explore', label: 'Explore', icon: <JigMap size={16} /> },
   { id: 'journeys', label: 'My Trips', icon: <Route className="w-4 h-4" /> },
-  { id: 'tickets', label: 'Tickets', icon: <Ticket className="w-4 h-4" /> },
-  { id: 'analytics', label: 'Spending', icon: <BarChart3 className="w-4 h-4" /> },
+  { id: 'tickets', label: 'Tickets', icon: <JigReceipt size={16} /> },
+  { id: 'analytics', label: 'Spending', icon: <JigMoney size={16} /> },
+  { id: 'ecosystem', label: 'Plans & Partners', icon: <JigDiamond size={16} /> },
 ];
 
 const HEADER_NAV_ITEMS: { id: PageId; label: string; icon: React.ReactNode }[] = [
-  { id: 'friends', label: 'Friends', icon: <Users className="w-4 h-4" /> },
-  { id: 'challenges', label: 'Badges', icon: <Trophy className="w-4 h-4" /> },
+  { id: 'friends', label: 'Friends', icon: <JigHandshake size={16} /> },
+  { id: 'challenges', label: 'Badges', icon: <JigTrophy size={16} /> },
   { id: 'profile', label: 'Passport', icon: <UserCircle2 className="w-4 h-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
 ];
@@ -73,7 +88,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [notifOpen, setNotifOpen] = useState(false);
   const [confirmClearNotifsOpen, setConfirmClearNotifsOpen] = useState(false);
   const [commandSearchOpen, setCommandSearchOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [pendingSwitchAccount, setPendingSwitchAccount] = useState<LargaAccount | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const notifRef = useRef<HTMLDivElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
@@ -116,6 +136,41 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // Online / Offline status & PWA Install prompt listeners
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+    } catch {
+      // ignore cancelled prompt
+    }
+  };
+
   const notifications = state.notifications || [];
   const unreadNotifsCount = notifications.filter((n) => !n.read).length;
 
@@ -127,6 +182,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   ).length;
 
   const currentNav = ALL_NAV_ITEMS.find((n) => n.id === activePage) ?? SIDEBAR_NAV_ITEMS[0];
+  const t = getTranslations(state.settings.language);
 
   const handleSelectPage = (id: PageId) => {
     setActivePage(id);
@@ -174,7 +230,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             >
               <span className="flex items-center gap-2.5">
                 {item.icon}
-                <span>{item.label}</span>
+                <span>{t.nav[item.id] || item.label}</span>
               </span>
               {badge !== null && (
                 <span
@@ -365,7 +421,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 {currentNav.icon}
               </span>
               <span className="font-sketch text-xl font-bold text-[var(--text-primary)] truncate">
-                {currentNav.label}
+                {t.nav[currentNav.id] || currentNav.label}
               </span>
               <span
                 aria-hidden="true"
@@ -379,6 +435,42 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Offline status indicator pill */}
+            {!isOnline && (
+              <span
+                title="You are offline. Changes are saved locally and will sync when back online."
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+              >
+                <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline">{t.common.offlineSaved}</span>
+                <span className="md:hidden">{t.common.offlineShort}</span>
+              </span>
+            )}
+
+            {/* PWA Install App button (shown when browser supports install) */}
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => void handleInstallPwa()}
+                title="Install Larga as an app on your device"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold border-[1.5px] border-[var(--border-strong)] bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.common.installApp}</span>
+              </button>
+            )}
+
+            {/* Interactive Guided Demo Tour Trigger */}
+            <button
+              type="button"
+              onClick={() => setTourOpen((v) => !v)}
+              title="Start 5-step Guided Demo Tour"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Compass className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline">Demo Tour</span>
+            </button>
+
             {/* Compact Global Command Search Trigger (Ctrl+K) */}
             <button
               type="button"
@@ -388,7 +480,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border-[1.5px] border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer mr-0.5"
             >
               <Search className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Search</span>
+              <span className="hidden sm:inline">{t.common.search}</span>
               <kbd className="hidden xl:inline px-1.5 py-0.5 rounded text-[9px] font-mono-code bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
                 Ctrl K
               </kbd>
@@ -413,7 +505,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                     }`}
                   >
                     {item.icon}
-                    <span className="hidden xl:inline">{item.label}</span>
+                    <span className="hidden xl:inline">{t.nav[item.id] || item.label}</span>
                     {badge !== null && (
                       <span
                         className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold leading-none ${
@@ -439,7 +531,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 aria-label="Open notifications inbox"
                 className="relative w-9 h-9 rounded-full border-[1.5px] border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] flex items-center justify-center text-[var(--text-primary)] transition-colors cursor-pointer"
               >
-                <Bell className="w-4 h-4" />
+                <JigBell size={16} />
                 {unreadNotifsCount > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--bg-surface)] text-[9px] font-mono-code font-bold flex items-center justify-center leading-none">
                     {unreadNotifsCount > 9 ? '9+' : unreadNotifsCount}
@@ -652,6 +744,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           { label: 'Handle', value: state.profile.username },
         ]}
       />
+
+      <GuidedDemoTour open={tourOpen} onClose={() => setTourOpen(false)} />
+      <MilestoneCelebrationModal />
     </div>
   );
 };

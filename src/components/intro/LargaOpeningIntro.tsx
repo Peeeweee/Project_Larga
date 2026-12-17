@@ -10,8 +10,11 @@ import {
   ScanLine,
   Compass,
   MapPin,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { LargaLogo } from '../ui/LargaLogo';
+import { useLarga } from '../../context/LargaContext';
 
 const INTRO_DURATION_MS = 10000;
 
@@ -25,6 +28,8 @@ interface LargaOpeningIntroProps {
  * spinning spoked wheels, and lifelike transit illustrations — zero stock photos.
  */
 export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }) => {
+  const { state, setTheme } = useLarga();
+  const isDark = state.settings.theme === 'dark';
   const [elapsedMs, setElapsedMs] = useState(0);
   const [exiting, setExiting] = useState(false);
   const [dockTarget, setDockTarget] = useState<{
@@ -226,14 +231,26 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={triggerExit}
-          className="larga-btn-secondary px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          Skip Intro
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+            aria-label={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+            className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={triggerExit}
+            className="larga-btn-secondary px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            Skip Intro
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Center Architectural Ink-Sketch Stage */}
@@ -537,7 +554,7 @@ export const LargaOpeningIntro: React.FC<LargaOpeningIntroProps> = ({ onFinish }
               <div className="larga-surface rounded-3xl p-4 sm:p-5 overflow-hidden">
                 <div className="flex items-center justify-between text-[10px] font-mono-code text-[var(--text-muted)] mb-2 px-1">
                   <span>09:15 AM · CENTRAL RAIL &amp; HARBOR CORRIDOR</span>
-                  <span>MNL ✈ CEB ✈ DVO · MV LARGA</span>
+                  <span>MNL → CEB → DVO · MV LARGA</span>
                 </div>
                 <svg
                   viewBox="0 0 820 310"
