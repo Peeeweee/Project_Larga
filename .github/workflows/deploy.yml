@@ -41,6 +41,9 @@ jobs:
           VITE_LARGA_REGISTRY_ADDRESS: ${{ secrets.VITE_LARGA_REGISTRY_ADDRESS }}
           VITE_GASLESS_RELAYER_URL: ${{ secrets.VITE_GASLESS_RELAYER_URL }}
 
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
