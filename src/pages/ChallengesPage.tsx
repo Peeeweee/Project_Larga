@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Trophy,
@@ -8,16 +8,37 @@ import {
   Flame,
   ShieldCheck,
   ExternalLink,
+  Grid3X3,
+  Users,
+  Route,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import { ACHIEVEMENT_DEFS } from '../data/seedData';
 import type { AchievementDef, SimulatedBlockchainProof } from '../types/larga';
+import { getTranslations } from '../i18n/translations';
 import { Modal, PillToggle } from '../components/ui/Primitives';
-import { formatDistance, formatShortDate } from '../utils/format';
+import { formatDistance, formatShortDate, todayIso } from '../utils/format';
 import {
   mintSimulatedTicketProof,
   verifySimulatedTicketProof,
 } from '../utils/blockchain';
+import { mintBadgeOnPolygon, requestSponsoredGaslessMint } from '../utils/polygonClient';
+import { PARTNER_EVENT_BADGES } from '../data/partnerEvents';
+import { ByaheBingoCard } from '../components/bingo/ByaheBingoCard';
+import {
+  Campfire as JigCampfire,
+  Calendar as JigCalendar,
+  Trophy as JigTrophy,
+  Star as JigStar,
+} from 'jiggicons-react';
+import {
+  computeCommuterStreaks,
+  computeRouteRegulars,
+  evaluateBarkadaRace,
+  evaluateByaheBingo,
+  STARTER_CHALLENGE_TEMPLATES,
+} from '../utils/engagement';
+import type { Address } from 'viem';
 
 interface EnrichedBadge extends AchievementDef {
   current: number;
@@ -28,22 +49,58 @@ interface EnrichedBadge extends AchievementDef {
 }
 
 export const ChallengesPage: React.FC = () => {
-  const { state, metrics, toggleJoinChallenge } = useLarga();
-  const [mainTab, setMainTab] = useState<'badges' | 'challenges' | 'leaderboard'>('badges');
+  const { state, metrics, toggleJoinChallenge, pushToast, setActivePage } = useLarga();
+  const [mainTab, setMainTab] = useState<'bingo' | 'badges' | 'challenges' | 'leaderboard'>('bingo');
   const [badgeFilter, setBadgeFilter] = useState<'all' | 'unlocked' | 'pending'>('all');
   const [selectedBadge, setSelectedBadge] = useState<EnrichedBadge | null>(null);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [mintingBadge, setMintingBadge] = useState(false);
+  const [badgeExplorerUrl, setBadgeExplorerUrl] = useState<string | null>(null);
+  const [stampingBingoCode, setStampingBingoCode] = useState<string | null>(null);
+
+  const byaheBingo = useMemo(() => evaluateByaheBingo(state), [state]);
+  const barkadaRace = useMemo(
+    () => evaluateBarkadaRace(state, byaheBingo),
+    [state, byaheBingo]
+  );
+  const streaks = useMemo(() => computeCommuterStreaks(state), [state]);
+  const routeRegulars = useMemo(() => computeRouteRegulars(state.journeys), [state.journeys]);
+
+  const handleStampBingoSoulbound = async (stampCode: string, label: string) => {
+    setStampingBingoCode(stampCode);
+    try {
+      const res = await mintBadgeOnPolygon(state.profile.walletAddress as Address, stampCode);
+      pushToast({
+        title: `${label} stamped on Polygon!`,
+        description: `Soulbound tx: ${res.txHash.slice(0, 16)}...`,
+        variant: 'success',
+      });
+    } catch {
+      const localProof = mintSimulatedTicketProof(
+        stampCode,
+        state.profile.walletAddress,
+        new Date().toISOString()
+      );
+      pushToast({
+        title: `${label} sealed locally (SHA-256)`,
+        description: `Stamp ${localProof.tokenId} · Deploy LargaRegistry for on-chain Polygon mint.`,
+        variant: 'info',
+      });
+    } finally {
+      setStampingBingoCode(null);
+    }
+  };
 
   const achievements: EnrichedBadge[] = ACHIEVEMENT_DEFS.map((def) => {
     const current = metrics.metricValue(def.metric);
     const unlocked = current >= def.target;
     const pct = Math.min(100, Math.round((current / def.target) * 100));
-    const unlockedDate = state.unlockedAchievementDates[def.id] || (unlocked ? '2026-12-07' : undefined);
+    const unlockedDate = state.unlockedAchievementDates[def.id] || (unlocked ? todayIso() : undefined);
     const proof = unlocked
       ? mintSimulatedTicketProof(
           `BADGE-${def.badgeCode}`,
           state.profile.walletAddress,
-          `${unlockedDate || '2026-12-07'}T00:00:00Z`
+          `${unlockedDate || todayIso()}T00:00:00Z`
         )
       : null;
     return { ...def, current, unlocked, pct, unlockedDate, proof };
@@ -94,10 +151,10 @@ export const ChallengesPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-            <span className="ink-highlight">Badges &amp; Goals</span>
+            <span className="ink-highlight">{getTranslations(state.settings.language).pages.challengesTitle}</span>
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Every unlocked milestone gets a permanent tamper-proof digital stamp on your Travel Pass.
+            {getTranslations(state.settings.language).pages.challengesSubtitle}
           </p>
         </div>
 
@@ -106,6 +163,7 @@ export const ChallengesPage: React.FC = () => {
           value={mainTab}
           onChange={setMainTab}
           options={[
+            { value: 'bingo', label: `Byahe Bingo (${byaheBingo.completedCount}/9)` },
             { value: 'badges', label: `Badges (${unlockedCount}/${achievements.length})` },
             { value: 'challenges', label: `Challenges (${state.challenges.length})` },
             { value: 'leaderboard', label: 'Leaderboard' },
@@ -152,6 +210,304 @@ export const ChallengesPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* TAB 0: BYAHE BINGO, BARKADA CARD, STREAKS & ROUTE REGULARS */}
+      {mainTab === 'bingo' && (
+        <div className="space-y-6">
+          {/* Streaks & Route Regular Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="larga-surface rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Under-Budget Streak
+                </div>
+                <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-0.5">
+                  {streaks.daysUnderBudgetStreak} days
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  ≤ ₱{streaks.dailyBudgetPhp}/day target
+                </div>
+              </div>
+              <JigCampfire size={24} className="text-[var(--text-primary)] shrink-0" />
+            </div>
+
+            <div className="larga-surface rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Logging Streak
+                </div>
+                <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-0.5">
+                  {streaks.weeksLoggingStreak} {streaks.weeksLoggingStreak === 1 ? 'week' : 'weeks'}
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  Active weeks with logged trips
+                </div>
+              </div>
+              <JigCalendar size={24} className="text-[var(--text-primary)] shrink-0" />
+            </div>
+
+            <div className="larga-surface rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Weekly Bingo Lines
+                </div>
+                <div className="font-mono-code text-2xl font-bold text-[var(--text-primary)] mt-0.5">
+                  {byaheBingo.completedLines.length} / 8
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  {byaheBingo.isFullCard ? 'Full Card Unlocked!' : `${byaheBingo.completedCount}/9 squares filled`}
+                </div>
+              </div>
+              <JigTrophy size={24} className="text-[var(--text-primary)] shrink-0" />
+            </div>
+          </div>
+
+          {/* Main 12-col Split: Custom Vintage Transit Byahe Bingo Card (7 cols) + Barkada Card Race (5 cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7">
+              <ByaheBingoCard
+                bingo={byaheBingo}
+                passportId={state.profile.passportId}
+                appTheme={state.settings.theme}
+                stampingCode={stampingBingoCode}
+                onClaimSoulbound={(code, label) => void handleStampBingoSoulbound(code, label)}
+                onNavigate={(page) => setActivePage(page)}
+              />
+            </div>
+
+            {/* Barkada Shared Bingo Race + Route Regular Titles */}
+            <div className="lg:col-span-5 space-y-5">
+              <div className="larga-surface rounded-3xl p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-sketch text-2xl font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
+                    <Users className="w-4 h-4" />
+                    Barkada Card Race
+                  </h3>
+                  <span className="text-[10px] font-mono-code font-bold px-2.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
+                    {byaheBingo.weekKey}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {barkadaRace.map((racer, idx) => (
+                    <div
+                      key={racer.id}
+                      className={`flex items-center justify-between gap-3 p-3 rounded-2xl text-xs ${
+                        racer.isMe
+                          ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border border-[var(--border-strong)]'
+                          : 'larga-elevated'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono-code font-bold text-xs w-5">#{idx + 1}</span>
+                        <span className="w-7 h-7 rounded-full border border-current/25 flex items-center justify-center text-[10px] font-extrabold shrink-0">
+                          {racer.initials}
+                        </span>
+                        <span className="font-bold truncate">{racer.name}</span>
+                      </div>
+                      <div className="text-right font-mono-code shrink-0">
+                        <div className="font-bold">{racer.completedSquares}/9</div>
+                        <div className="text-[10px] opacity-75">
+                          {racer.bingoLines} {racer.bingoLines === 1 ? 'line' : 'lines'}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Route Regular Titles (20+ rides on one route) */}
+              <div className="larga-surface rounded-3xl p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-sketch text-2xl font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
+                    <Route className="w-4 h-4" />
+                    Route Regular Titles
+                  </h3>
+                  <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                    20 rides = Title
+                  </span>
+                </div>
+                {routeRegulars.length === 0 ? (
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Log rides on your daily commute route to earn your Route Regular title.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5 text-xs">
+                    {routeRegulars.slice(0, 4).map((r) => {
+                      const nftCode = `ROUTE-REGULAR-${r.routeKey.toUpperCase()}`;
+                      return (
+                        <div key={r.routeKey} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[var(--text-primary)] truncate inline-flex items-center gap-1">
+                              {r.unlocked && <JigStar size={13} className="shrink-0" />}
+                              {r.unlocked ? r.title : `${r.originName} → ${r.destinationName}`}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {r.unlocked && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(stampingBingoCode)}
+                                  onClick={async () => {
+                                    setStampingBingoCode(nftCode);
+                                    try {
+                                      const res = await requestSponsoredGaslessMint(
+                                        state.profile.walletAddress,
+                                        nftCode
+                                      );
+                                      pushToast({
+                                        title: `${r.title} Soulbound NFT minted gasless!`,
+                                        description: `Tx: ${res.txHash.slice(0, 16)}...`,
+                                        variant: 'success',
+                                      });
+                                    } catch {
+                                      await handleStampBingoSoulbound(nftCode, `${r.title} Soulbound NFT`);
+                                    } finally {
+                                      setStampingBingoCode(null);
+                                    }
+                                  }}
+                                  className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] cursor-pointer disabled:opacity-50"
+                                >
+                                  {stampingBingoCode === nftCode ? 'Minting...' : 'Mint Soulbound NFT'}
+                                </button>
+                              )}
+                              <span className="font-mono-code font-bold text-[var(--text-secondary)]">
+                                {r.ridesCount}/20
+                              </span>
+                            </div>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[var(--text-primary)]"
+                              style={{ width: `${Math.max(5, r.progressPct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* #15 Partner Event Collectible Badges (Earned Only, Never Sold) + #14 Gasless Mint */}
+          <div className="larga-surface rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div>
+                <h3 className="font-sketch text-2xl font-bold text-[var(--text-primary)] inline-flex items-center gap-2">
+                  <Award className="w-5 h-5" />
+                  <span className="ink-highlight">Partner Festival &amp; Tourism Collectibles</span>
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Earned strictly by visiting the host city · Non-transferable Soulbound stamps · Never sold.
+                </p>
+              </div>
+              <span className="text-[10px] font-mono-code font-bold px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] self-start sm:self-auto">
+                Gasless Mint Supported
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {PARTNER_EVENT_BADGES.map((evt) => {
+                const visitedHost = state.destinations.some(
+                  (d) => d.id === evt.hostDestinationId && d.visited
+                );
+                return (
+                  <div
+                    key={evt.id}
+                    className="larga-elevated rounded-2xl p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono-code uppercase text-[var(--text-muted)]">
+                          {evt.seasonLabel}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            visitedHost
+                              ? 'bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] border-[var(--border-strong)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-hairline)]'
+                          }`}
+                        >
+                          {visitedHost ? 'Eligible' : `Visit ${evt.hostCityName}`}
+                        </span>
+                      </div>
+                      <div className="font-bold text-sm text-[var(--text-primary)]">{evt.title}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">{evt.description}</div>
+                      <div className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                        {evt.partnerName} · {evt.soulboundNote}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={!visitedHost || Boolean(stampingBingoCode)}
+                        onClick={async () => {
+                          setStampingBingoCode(evt.badgeCode);
+                          try {
+                            const res = await requestSponsoredGaslessMint(
+                              state.profile.walletAddress,
+                              evt.badgeCode
+                            );
+                            pushToast({
+                              title: `${evt.title} minted gasless!`,
+                              description: `Sponsored Polygon tx: ${res.txHash.slice(0, 16)}...`,
+                              variant: 'success',
+                            });
+                          } catch {
+                            await handleStampBingoSoulbound(evt.badgeCode, evt.title);
+                          } finally {
+                            setStampingBingoCode(null);
+                          }
+                        }}
+                        className="larga-btn-primary px-3.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        {stampingBingoCode === evt.badgeCode
+                          ? 'Claiming...'
+                          : visitedHost
+                          ? 'Claim Gasless Stamp'
+                          : 'Locked (Visit City First)'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* All 12 Safe Starter Challenge Templates */}
+          <details className="larga-surface rounded-3xl p-5 text-xs">
+            <summary className="cursor-pointer font-bold text-[var(--text-primary)] flex items-center justify-between">
+              <span>Browse all {STARTER_CHALLENGE_TEMPLATES.length} Safe Starter Challenge Templates</span>
+              <span className="font-mono-code text-[11px] text-[var(--text-muted)]">
+                Saving · Eco · Daytime · Social
+              </span>
+            </summary>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-4">
+              {STARTER_CHALLENGE_TEMPLATES.map((tpl) => {
+                const res = tpl.evaluate(state);
+                return (
+                  <div
+                    key={tpl.id}
+                    className="larga-elevated rounded-2xl p-3 flex flex-col justify-between gap-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[var(--text-primary)]">{tpl.title}</span>
+                      <span className="text-[10px] font-mono-code uppercase px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
+                        {tpl.safetyTag.replace('_', ' ')}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-secondary)]">{tpl.description}</p>
+                    <div className="text-[10px] font-mono-code font-bold text-[var(--text-primary)]">
+                      {res.completed ? '✓ Completed' : res.progressText}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        </div>
+      )}
 
       {/* TAB 1: COLLECTIBLE VERIFIED BADGES */}
       {mainTab === 'badges' && (
@@ -434,18 +790,60 @@ export const ChallengesPage: React.FC = () => {
               </div>
             </details>
 
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  const res = verifySimulatedTicketProof(selectedBadge.proof!);
-                  setVerifyMsg(res.message);
-                }}
-                className="larga-btn-primary px-4 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Verify Blockchain Stamp
-              </button>
+            <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+              {badgeExplorerUrl ? (
+                <a
+                  href={badgeExplorerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-mono-code font-bold text-[var(--text-primary)] underline inline-flex items-center gap-1"
+                >
+                  View Soulbound Tx on Polygonscan <ExternalLink className="w-3 h-3" />
+                </a>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={mintingBadge}
+                  onClick={async () => {
+                    if (!selectedBadge || mintingBadge) return;
+                    setMintingBadge(true);
+                    setBadgeExplorerUrl(null);
+                    try {
+                      const res = await mintBadgeOnPolygon(
+                        state.profile.walletAddress as Address,
+                        selectedBadge.badgeCode
+                      );
+                      setBadgeExplorerUrl(res.explorerUrl);
+                      setVerifyMsg(`Soulbound Badge minted on Polygon Amoy! Tx: ${res.txHash.slice(0, 18)}...`);
+                    } catch (err) {
+                      setVerifyMsg(
+                        err instanceof Error
+                          ? err.message
+                          : 'Polygon minting was cancelled or requires VITE_LARGA_REGISTRY_ADDRESS.'
+                      );
+                    } finally {
+                      setMintingBadge(false);
+                    }
+                  }}
+                  className="larga-btn-secondary px-4 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {mintingBadge ? 'Minting...' : 'Mint on Polygon'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = verifySimulatedTicketProof(selectedBadge.proof!);
+                    setVerifyMsg(res.message);
+                  }}
+                  className="larga-btn-primary px-4 py-2 rounded-full font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Verify Blockchain Stamp
+                </button>
+              </div>
             </div>
           </div>
         )}
