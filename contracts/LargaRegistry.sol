@@ -40,9 +40,27 @@ contract LargaRegistry {
         uint64 mintedAt;
     }
 
+    struct ChainAnchor {
+        address traveler;
+        bytes32 chainHeadHash;
+        uint32 blockCount;
+        uint64 anchoredAt;
+    }
+
+    address public admin;
+    address public relayer;
+
+    mapping(address => bool) public trustedOperators;
     mapping(bytes32 => TicketStamp) public tickets;
     mapping(address => mapping(bytes32 => VisitStamp)) public visits;
     mapping(address => mapping(bytes32 => BadgeStamp)) public soulboundBadges;
+    mapping(address => mapping(bytes32 => ChainAnchor)) public chainAnchors;
+    mapping(address => bytes32) public latestChainHead;
+
+    constructor() {
+        admin = msg.sender;
+        relayer = msg.sender;
+    }
 
     event TicketStamped(
         bytes32 indexed ticketHash,
@@ -62,12 +80,51 @@ contract LargaRegistry {
         bytes32 indexed badgeHash,
         uint64 timestamp
     );
+    event ChainHeadAnchored(
+        address indexed traveler,
+        bytes32 indexed chainHeadHash,
+        uint32 blockCount,
+        uint64 timestamp
+    );
+    event TrustedOperatorUpdated(address indexed operator, bool trusted);
+    event RelayerUpdated(address indexed newRelayer);
 
     error TicketAlreadyExists();
     error TicketNotFound();
     error NotTicketOwner();
     error InvalidTicketState();
     error BadgeAlreadyMinted();
+    error NotAuthorized();
+
+    function setTrustedOperator(address operator, bool trusted) external {
+        if (msg.sender != admin) revert NotAuthorized();
+        trustedOperators[operator] = trusted;
+        emit TrustedOperatorUpdated(operator, trusted);
+    }
+
+    function setRelayer(address newRelayer) external {
+        if (msg.sender != admin) revert NotAuthorized();
+        relayer = newRelayer;
+        emit RelayerUpdated(newRelayer);
+    }
+
+    /**
+     * @notice Sponsored (gasless) Soulbound Badge minting callable by Larga's relayer
+     *         so everyday commuters pay zero gas for verified badges.
+     */
+    function mintSoulboundBadgeFor(address traveler, bytes32 badgeHash) external {
+        if (msg.sender != relayer && msg.sender != admin) revert NotAuthorized();
+        if (soulboundBadges[traveler][badgeHash].mintedAt != 0) revert BadgeAlreadyMinted();
+
+        uint64 nowTs = uint64(block.timestamp);
+        soulboundBadges[traveler][badgeHash] = BadgeStamp({
+            traveler: traveler,
+            badgeHash: badgeHash,
+            mintedAt: nowTs
+        });
+
+        emit SoulboundBadgeMinted(traveler, badgeHash, nowTs);
+    }
 
     function issueTicketStamp(bytes32 ticketHash, uint32 farePhpCentavos) external {
         if (tickets[ticketHash].state != TicketState.None) revert TicketAlreadyExists();
@@ -145,5 +202,31 @@ contract LargaRegistry {
     {
         TicketStamp storage t = tickets[ticketHash];
         return (t.state != TicketState.None, t.owner, t.state, t.issuedAt, t.boardedAt);
+    }
+
+    /**
+     * @notice Anchors the latest SHA-256 Travel Chain head hash on Polygon so an entire
+     *         batch of off-chain travel records is cryptographically locked in one low-gas tx.
+     */
+    function anchorChainHead(bytes32 chainHeadHash, uint32 blockCount) external {
+        uint64 nowTs = uint64(block.timestamp);
+        chainAnchors[msg.sender][chainHeadHash] = ChainAnchor({
+            traveler: msg.sender,
+            chainHeadHash: chainHeadHash,
+            blockCount: blockCount,
+            anchoredAt: nowTs
+        });
+        latestChainHead[msg.sender] = chainHeadHash;
+
+        emit ChainHeadAnchored(msg.sender, chainHeadHash, blockCount, nowTs);
+    }
+
+    function verifyChainAnchor(address traveler, bytes32 chainHeadHash)
+        external
+        view
+        returns (bool exists, uint32 blockCount, uint64 anchoredAt)
+    {
+        ChainAnchor storage a = chainAnchors[traveler][chainHeadHash];
+        return (a.anchoredAt != 0, a.blockCount, a.anchoredAt);
     }
 }

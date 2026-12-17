@@ -1,4 +1,14 @@
-import { createWalletClient, custom, type Address } from 'viem';
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  http,
+  isAddress,
+  keccak256,
+  toBytes,
+  verifyMessage,
+  type Address,
+} from 'viem';
 import { polygonAmoy } from 'viem/chains';
 
 /**
@@ -47,6 +57,30 @@ export const LARGA_REGISTRY_ABI = [
       { name: 'state', type: 'uint8' },
       { name: 'issuedAt', type: 'uint64' },
       { name: 'boardedAt', type: 'uint64' },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'anchorChainHead',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'chainHeadHash', type: 'bytes32' },
+      { name: 'blockCount', type: 'uint32' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'verifyChainAnchor',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'traveler', type: 'address' },
+      { name: 'chainHeadHash', type: 'bytes32' },
+    ],
+    outputs: [
+      { name: 'exists', type: 'bool' },
+      { name: 'blockCount', type: 'uint32' },
+      { name: 'anchoredAt', type: 'uint64' },
     ],
   },
 ] as const;
@@ -287,4 +321,273 @@ export async function signWithPolygonWallet(
   });
 
   return client.signMessage({ account: address, message });
+}
+
+/**
+ * Returns the deployed LargaRegistry.sol address from VITE_LARGA_REGISTRY_ADDRESS
+ * if configured and valid, otherwise null (hybrid local SHA-256 mode).
+ */
+export function getLargaRegistryAddress(): Address | null {
+  const raw = (import.meta.env.VITE_LARGA_REGISTRY_ADDRESS as string | undefined)?.trim();
+  if (!raw || !isAddress(raw)) return null;
+  return raw;
+}
+
+export function getPolygonScanTxUrl(txHash: string): string {
+  return `https://amoy.polygonscan.com/tx/${txHash}`;
+}
+
+export function getPolygonScanAddressUrl(addr: string): string {
+  return `https://amoy.polygonscan.com/address/${addr}`;
+}
+
+/**
+ * Phase 7 Guardrail (#26): Ensures only fixed 32-byte cryptographic hashes
+ * are ever sent to Polygon smart contracts — never raw PII, names, or coordinates.
+ */
+function assertBytes32Hash(value: string): `0x${string}` {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(value)) {
+    throw new Error('Privacy guardrail: only 32-byte cryptographic hashes may be written on-chain.');
+  }
+  return value as `0x${string}`;
+}
+
+/**
+ * Stamps a ticket hash on-chain via LargaRegistry.issueTicketStamp on Polygon Amoy.
+ */
+export async function stampTicketOnPolygon(
+  account: Address,
+  ticketCode: string,
+  farePhp: number
+): Promise<{ txHash: `0x${string}`; explorerUrl: string }> {
+  const registryAddress = getLargaRegistryAddress();
+  if (!registryAddress) {
+    throw new Error(
+      'Set VITE_LARGA_REGISTRY_ADDRESS in .env.local after deploying contracts/LargaRegistry.sol to Polygon Amoy.'
+    );
+  }
+  const provider = getInjectedProvider();
+  if (!provider) {
+    throw new Error('Connect a Web3 wallet (MetaMask, Rabby, Coinbase, etc.) first.');
+  }
+
+  const client = createWalletClient({
+    account,
+    chain: polygonAmoy,
+    transport: custom(provider),
+  });
+
+  const ticketHash = assertBytes32Hash(keccak256(toBytes(ticketCode)));
+  const fareCentavos = Math.max(0, Math.round(farePhp * 100));
+
+  const txHash = await client.writeContract({
+    address: registryAddress,
+    abi: LARGA_REGISTRY_ABI,
+    functionName: 'issueTicketStamp',
+    args: [ticketHash, fareCentavos],
+    account,
+    chain: polygonAmoy,
+  });
+
+  return { txHash, explorerUrl: getPolygonScanTxUrl(txHash) };
+}
+
+/**
+ * Mints a non-transferable Soulbound Achievement Badge on Polygon Amoy via LargaRegistry.
+ */
+export async function mintBadgeOnPolygon(
+  account: Address,
+  badgeId: string
+): Promise<{ txHash: `0x${string}`; explorerUrl: string }> {
+  const registryAddress = getLargaRegistryAddress();
+  if (!registryAddress) {
+    throw new Error(
+      'Set VITE_LARGA_REGISTRY_ADDRESS in .env.local after deploying contracts/LargaRegistry.sol to Polygon Amoy.'
+    );
+  }
+  const provider = getInjectedProvider();
+  if (!provider) {
+    throw new Error('Connect a Web3 wallet (MetaMask, Rabby, Coinbase, etc.) first.');
+  }
+
+  const client = createWalletClient({
+    account,
+    chain: polygonAmoy,
+    transport: custom(provider),
+  });
+
+  const badgeHash = keccak256(toBytes(badgeId));
+  const txHash = await client.writeContract({
+    address: registryAddress,
+    abi: LARGA_REGISTRY_ABI,
+    functionName: 'mintSoulboundBadge',
+    args: [badgeHash],
+    account,
+    chain: polygonAmoy,
+  });
+
+  return { txHash, explorerUrl: getPolygonScanTxUrl(txHash) };
+}
+
+/**
+ * Reads LargaRegistry.verifyTicket directly from Polygon Amoy RPC (no wallet needed).
+ */
+export async function verifyTicketOnPolygon(ticketCode: string): Promise<{
+  exists: boolean;
+  owner: Address;
+  state: number;
+  issuedAt: bigint;
+  boardedAt: bigint;
+} | null> {
+  const registryAddress = getLargaRegistryAddress();
+  if (!registryAddress) return null;
+
+  const publicClient = createPublicClient({
+    chain: polygonAmoy,
+    transport: http(),
+  });
+
+  const ticketHash = keccak256(toBytes(ticketCode));
+  const [exists, owner, state, issuedAt, boardedAt] = await publicClient.readContract({
+    address: registryAddress,
+    abi: LARGA_REGISTRY_ABI,
+    functionName: 'verifyTicket',
+    args: [ticketHash],
+  });
+
+  return { exists, owner, state, issuedAt, boardedAt };
+}
+
+/**
+ * Marks a previously stamped ticket as Boarded on Polygon Amoy (prevents double-boarding).
+ */
+export async function boardTicketOnPolygon(
+  account: Address,
+  ticketCode: string
+): Promise<{ txHash: `0x${string}`; explorerUrl: string }> {
+  const registryAddress = getLargaRegistryAddress();
+  if (!registryAddress) {
+    throw new Error(
+      'Set VITE_LARGA_REGISTRY_ADDRESS in .env.local after deploying contracts/LargaRegistry.sol to Polygon Amoy.'
+    );
+  }
+  const provider = getInjectedProvider();
+  if (!provider) {
+    throw new Error('Connect a Web3 wallet first.');
+  }
+  const client = createWalletClient({
+    account,
+    chain: polygonAmoy,
+    transport: custom(provider),
+  });
+  const ticketHash = keccak256(toBytes(ticketCode));
+  const txHash = await client.writeContract({
+    address: registryAddress,
+    abi: LARGA_REGISTRY_ABI,
+    functionName: 'markTicketBoarded',
+    args: [ticketHash],
+    account,
+    chain: polygonAmoy,
+  });
+  return { txHash, explorerUrl: getPolygonScanTxUrl(txHash) };
+}
+
+/**
+ * Anchors the latest SHA-256 Travel Chain head hash on Polygon Amoy in one low-gas batch tx.
+ */
+export async function anchorChainHeadOnPolygon(
+  account: Address,
+  chainHeadHex: string,
+  blockCount: number
+): Promise<{ txHash: `0x${string}`; explorerUrl: string }> {
+  const registryAddress = getLargaRegistryAddress();
+  if (!registryAddress) {
+    throw new Error(
+      'Set VITE_LARGA_REGISTRY_ADDRESS in .env.local after deploying contracts/LargaRegistry.sol to Polygon Amoy.'
+    );
+  }
+  const provider = getInjectedProvider();
+  if (!provider) {
+    throw new Error('Connect a Web3 wallet (MetaMask, Rabby, Coinbase, etc.) first.');
+  }
+
+  const client = createWalletClient({
+    account,
+    chain: polygonAmoy,
+    transport: custom(provider),
+  });
+
+  const normalizedHead = (
+    /^0x[0-9a-fA-F]{64}$/.test(chainHeadHex)
+      ? chainHeadHex
+      : keccak256(toBytes(chainHeadHex))
+  ) as `0x${string}`;
+
+  const txHash = await client.writeContract({
+    address: registryAddress,
+    abi: LARGA_REGISTRY_ABI,
+    functionName: 'anchorChainHead',
+    args: [normalizedHead, Math.max(1, blockCount)],
+    account,
+    chain: polygonAmoy,
+  });
+
+  return { txHash, explorerUrl: getPolygonScanTxUrl(txHash) };
+}
+
+/**
+ * #13 Operator-Signed Ticket Verification (ECDSA EIP-191):
+ * Verifies that a partner transit operator's cryptographic signature matches the ticket payload.
+ */
+export async function verifyOperatorTicketSignature(params: {
+  operatorAddress: string;
+  ticketPayload: string;
+  signature: string;
+}): Promise<boolean> {
+  if (!isAddress(params.operatorAddress) || !/^0x[0-9a-fA-F]{130}$/.test(params.signature)) {
+    return false;
+  }
+  try {
+    return await verifyMessage({
+      address: params.operatorAddress,
+      message: params.ticketPayload,
+      signature: params.signature as `0x${string}`,
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * #14 Sponsored (Gasless) Soulbound Badge Minting via Larga Relayer:
+ * Sends only the traveler address and 32-byte badge hash to VITE_GASLESS_RELAYER_URL.
+ */
+export async function requestSponsoredGaslessMint(
+  travelerAddress: string,
+  badgeCode: string
+): Promise<{ txHash: string; explorerUrl: string }> {
+  const relayerUrl = (import.meta.env.VITE_GASLESS_RELAYER_URL as string | undefined)?.trim();
+  if (!relayerUrl) {
+    throw new Error(
+      'Gasless relayer not configured yet. Set VITE_GASLESS_RELAYER_URL in .env.local or mint directly with your Polygon wallet.'
+    );
+  }
+  const badgeHash = assertBytes32Hash(keccak256(toBytes(badgeCode)));
+  const res = await fetch(relayerUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'mint_badge',
+      travelerAddress,
+      hashBytes32: badgeHash,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Relayer responded with HTTP ${res.status}`);
+  }
+  const data = (await res.json()) as { txHash?: string };
+  if (!data.txHash) {
+    throw new Error('Relayer did not return a transaction hash.');
+  }
+  return { txHash: data.txHash, explorerUrl: getPolygonScanTxUrl(data.txHash) };
 }
