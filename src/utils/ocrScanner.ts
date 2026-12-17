@@ -1,5 +1,10 @@
 import Tesseract from 'tesseract.js';
 import type { TransportMode } from '../types/larga';
+import {
+  scanBarcodeLocally,
+  tryDecodeStructuredBarcode,
+  type BarcodeScanHit,
+} from './barcodeScanner';
 
 export interface ScannedTicketDraft {
   originId: string;
@@ -141,10 +146,45 @@ export const SAMPLE_OFFICIAL_TICKETS: SampleOfficialTicket[] = [
 ];
 
 /**
- * Preprocesses the uploaded image on an offscreen canvas (grayscale + contrast boost)
- * to improve local OCR accuracy on faded thermal paper and mobile photos.
+ * Computes Otsu's optimal global threshold (0-255) from a grayscale histogram
+ * to cleanly separate faded thermal ink from uneven lighting / paper background.
  */
-async function preprocessImageForOcr(file: File): Promise<HTMLCanvasElement> {
+function computeOtsuThreshold(histogram: Uint32Array, totalPixels: number): number {
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * histogram[i];
+
+  let sumB = 0;
+  let wB = 0;
+  let maxVariance = -1;
+  let threshold = 128;
+
+  for (let t = 0; t < 256; t++) {
+    wB += histogram[t];
+    if (wB === 0) continue;
+    const wF = totalPixels - wB;
+    if (wF === 0) break;
+
+    sumB += t * histogram[t];
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / wF;
+    const variance = wB * wF * (mB - mF) * (mB - mF);
+    if (variance > maxVariance) {
+      maxVariance = variance;
+      threshold = t;
+    }
+  }
+  return threshold;
+}
+
+/**
+ * Preprocesses the uploaded image on an offscreen canvas.
+ * - 'contrast': grayscale + gentle contrast stretch (best for clean receipts/screenshots)
+ * - 'binarized': Otsu adaptive black/white threshold (best for faded thermal paper & shadows)
+ */
+async function preprocessImageForOcr(
+  file: File,
+  mode: 'contrast' | 'binarized' = 'contrast'
+): Promise<HTMLCanvasElement> {
   const bitmap = await createImageBitmap(file);
   const scale = bitmap.width < 1100 ? Math.min(2, 1300 / bitmap.width) : 1;
   const width = Math.round(bitmap.width * scale);
@@ -154,21 +194,42 @@ async function preprocessImageForOcr(file: File): Promise<HTMLCanvasElement> {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
+  if (!ctx) {
+    bitmap.close();
+    return canvas;
+  }
 
   ctx.drawImage(bitmap, 0, 0, width, height);
   const imgData = ctx.getImageData(0, 0, width, height);
   const d = imgData.data;
 
-  // Grayscale + gentle contrast stretch for thermal print legibility
-  const contrast = 1.28;
-  for (let i = 0; i < d.length; i += 4) {
-    const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    const adj = Math.max(0, Math.min(255, (lum - 128) * contrast + 128));
-    d[i] = adj;
-    d[i + 1] = adj;
-    d[i + 2] = adj;
+  if (mode === 'contrast') {
+    const contrast = 1.28;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const adj = Math.max(0, Math.min(255, (lum - 128) * contrast + 128));
+      d[i] = adj;
+      d[i + 1] = adj;
+      d[i + 2] = adj;
+    }
+  } else {
+    const totalPixels = width * height;
+    const gray = new Uint8Array(totalPixels);
+    const hist = new Uint32Array(256);
+    for (let p = 0, i = 0; p < totalPixels; p++, i += 4) {
+      const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      gray[p] = lum;
+      hist[lum]++;
+    }
+    const threshold = computeOtsuThreshold(hist, totalPixels);
+    for (let p = 0, i = 0; p < totalPixels; p++, i += 4) {
+      const bw = gray[p] < threshold ? 0 : 255;
+      d[i] = bw;
+      d[i + 1] = bw;
+      d[i + 2] = bw;
+    }
   }
+
   ctx.putImageData(imgData, 0, 0);
   bitmap.close();
   return canvas;
@@ -255,15 +316,27 @@ const CITY_ALIASES: { alias: string; destId: string }[] = [
   { alias: 'quezon', destId: 'quezon-city' },
   { alias: 'cubao', destId: 'quezon-city' },
   { alias: 'iloilo', destId: 'iloilo-city' },
+  { alias: 'ilo', destId: 'iloilo-city' },
+  { alias: 'cgy', destId: 'cdo-city' },
+  { alias: 'ges', destId: 'gensan' },
   { alias: 'samal', destId: 'samal-island' },
   { alias: 'siargao', destId: 'siargao' },
+  { alias: 'iao', destId: 'siargao' },
   { alias: 'bohol', destId: 'bohol-tagbilaran' },
   { alias: 'tagbilaran', destId: 'bohol-tagbilaran' },
+  { alias: 'panglao', destId: 'bohol-tagbilaran' },
+  { alias: 'tag', destId: 'bohol-tagbilaran' },
   { alias: 'baguio', destId: 'baguio-city' },
   { alias: 'singapore', destId: 'singapore' },
   { alias: 'changi', destId: 'singapore' },
+  { alias: 'sin', destId: 'singapore' },
   { alias: 'tokyo', destId: 'tokyo' },
+  { alias: 'narita', destId: 'tokyo' },
+  { alias: 'haneda', destId: 'tokyo' },
+  { alias: 'nrt', destId: 'tokyo' },
+  { alias: 'hnd', destId: 'tokyo' },
   { alias: 'bangkok', destId: 'bangkok' },
+  { alias: 'bkk', destId: 'bangkok' },
 ];
 
 function parseExtractedTicketText(
@@ -452,26 +525,89 @@ async function getEmbeddedWorker(
 }
 
 /**
- * Runs 100% embedded, on-device OCR using the model files bundled in /public/ocr/
- * (zero external CDN requests, zero API keys, deploy-ready for Vercel/Netlify/GitHub Pages).
+ * Converts a decoded barcode hit (from file upload or live camera viewfinder)
+ * into a LocalScanOutcome: checks structured IATA BCBP / Larga QR first, then falls back
+ * to parsing the clean barcode text as a ticket receipt.
+ */
+export function decodeBarcodeHitToOutcome(
+  hit: BarcodeScanHit,
+  knownDestinations: { id: string; name: string }[],
+  sourceLabel: string
+): LocalScanOutcome {
+  const structured = tryDecodeStructuredBarcode(hit, knownDestinations, sourceLabel);
+  if (structured) {
+    return { isTicket: true, draft: structured };
+  }
+  const parsed = parseExtractedTicketText(hit.text, 98, knownDestinations, sourceLabel);
+  if (parsed.isTicket) {
+    return {
+      isTicket: true,
+      draft: {
+        ...parsed.draft,
+        engineLabel: `ZXing ${hit.format} Barcode`,
+      },
+    };
+  }
+  return parsed;
+}
+
+/**
+ * 2-Stage 100% On-Device Ticket Scanner (zero cloud AI, zero API keys, offline-ready):
+ * - Stage 1: Local ZXing-WASM barcode/QR/PDF417/Aztec + IATA BCBP boarding pass decoder.
+ * - Stage 2: Embedded dual-pass local OCR (grayscale contrast + Otsu thermal binarization).
  */
 export async function scanTicketImageLocally(
   file: File,
   knownDestinations: { id: string; name: string }[],
   onProgress?: (status: string, progressPct: number) => void
 ): Promise<LocalScanOutcome> {
-  onProgress?.('Enhancing ticket photo...', 12);
-  const canvas = await preprocessImageForOcr(file);
+  // Stage 1: Instant barcode / QR / PDF417 boarding pass check
+  onProgress?.('Checking for QR / boarding pass barcode...', 10);
+  const barcodeHit = await scanBarcodeLocally(file);
+  if (barcodeHit) {
+    const barcodeOutcome = decodeBarcodeHitToOutcome(barcodeHit, knownDestinations, file.name);
+    if (barcodeOutcome.isTicket) {
+      onProgress?.('Barcode decoded!', 100);
+      return barcodeOutcome;
+    }
+  }
 
-  onProgress?.('Preparing ticket scanner...', 25);
+  // Stage 2 (Pass 1): Grayscale contrast-enhanced OCR
+  onProgress?.('Enhancing ticket photo...', 18);
+  const contrastCanvas = await preprocessImageForOcr(file, 'contrast');
+
+  onProgress?.('Preparing local OCR engine...', 30);
   const worker = await getEmbeddedWorker(onProgress);
 
-  onProgress?.('Reading ticket text...', 55);
-  const result = await worker.recognize(canvas);
-  onProgress?.('Checking ticket details...', 96);
+  onProgress?.('Reading ticket text (Pass 1)...', 52);
+  const pass1 = await worker.recognize(contrastCanvas);
+  const pass1Text = pass1.data.text || '';
+  const pass1Conf = pass1.data.confidence || 0;
+  const pass1Outcome = parseExtractedTicketText(pass1Text, pass1Conf, knownDestinations, file.name);
 
-  const rawText = result.data.text || '';
-  const confidence = result.data.confidence || 0;
+  if (pass1Outcome.isTicket && pass1Conf >= 65) {
+    onProgress?.('Checking ticket details...', 98);
+    return pass1Outcome;
+  }
 
-  return parseExtractedTicketText(rawText, confidence, knownDestinations, file.name);
+  // Stage 2 (Pass 2): Otsu adaptive binarization for faded thermal paper / low-light photos
+  onProgress?.('Running thermal-paper enhancement (Pass 2)...', 72);
+  const binarizedCanvas = await preprocessImageForOcr(file, 'binarized');
+  const pass2 = await worker.recognize(binarizedCanvas);
+  const pass2Text = pass2.data.text || '';
+  const pass2Conf = pass2.data.confidence || 0;
+  const pass2Outcome = parseExtractedTicketText(pass2Text, pass2Conf, knownDestinations, file.name);
+  onProgress?.('Checking ticket details...', 98);
+
+  if (pass2Outcome.isTicket && (!pass1Outcome.isTicket || pass2Conf > pass1Conf)) {
+    return {
+      isTicket: true,
+      draft: {
+        ...pass2Outcome.draft,
+        engineLabel: 'Larga Local OCR (Thermal Pass)',
+      },
+    };
+  }
+
+  return pass1Outcome.isTicket ? pass1Outcome : pass2Outcome;
 }

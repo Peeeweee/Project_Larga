@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Upload,
   Camera,
@@ -10,14 +10,20 @@ import {
   Clock,
   ChevronRight,
   Plus,
+  QrCode,
+  VideoOff,
 } from 'lucide-react';
 import { useLarga } from '../context/LargaContext';
 import type { TransportMode } from '../types/larga';
 import {
+  decodeBarcodeHitToOutcome,
   SAMPLE_OFFICIAL_TICKETS,
   scanTicketImageLocally,
   type ScannedTicketDraft,
 } from '../utils/ocrScanner';
+import { scanBarcodeLocally } from '../utils/barcodeScanner';
+import { verifyTicketOnPolygon } from '../utils/polygonClient';
+import { FREE_MONTHLY_SCAN_LIMIT } from '../data/ecosystemData';
 import {
   ALL_TRANSPORT_MODES,
   formatMoney,
@@ -25,6 +31,7 @@ import {
   TRANSPORT_MODE_META,
 } from '../utils/format';
 import { ConfirmDialog, ModeIcon } from '../components/ui/Primitives';
+import { getTranslations } from '../i18n/translations';
 
 interface RejectedScanState {
   reason: string;
@@ -36,6 +43,8 @@ export const ScanTicketPage: React.FC = () => {
   const { state, metrics, saveScannedTicketAndTrip, setActivePage, openLogTripModal } = useLarga();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -47,8 +56,112 @@ export const ScanTicketPage: React.FC = () => {
   const [draft, setDraft] = useState<ScannedTicketDraft | null>(null);
   const [confirmVisited, setConfirmVisited] = useState(true);
   const [dragOver, setDragOver] = useState(false);
+  const [liveCameraOpen, setLiveCameraOpen] = useState(false);
+  const [liveCameraError, setLiveCameraError] = useState<string | null>(null);
+
+  const stopLiveCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setLiveCameraOpen(false);
+  };
+
+  useEffect(() => {
+    if (!liveCameraOpen) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+    let busy = false;
+
+    const startCamera = async () => {
+      setLiveCameraError(null);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setLiveCameraError('Live camera access is not supported in this browser.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+
+        const offscreen = document.createElement('canvas');
+        const ctx = offscreen.getContext('2d', { willReadFrequently: true });
+        const dests = state.destinations.map((d) => ({ id: d.id, name: d.name }));
+
+        const tick = async () => {
+          if (cancelled || !videoRef.current || !ctx) return;
+          const v = videoRef.current;
+          if (!busy && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+            busy = true;
+            try {
+              offscreen.width = v.videoWidth;
+              offscreen.height = v.videoHeight;
+              ctx.drawImage(v, 0, 0, offscreen.width, offscreen.height);
+              const imgData = ctx.getImageData(0, 0, offscreen.width, offscreen.height);
+              const hit = await scanBarcodeLocally(imgData);
+              if (hit && !cancelled) {
+                const outcome = decodeBarcodeHitToOutcome(hit, dests, 'Live Camera');
+                stopLiveCamera();
+                if (outcome.isTicket) {
+                  setDraft(outcome.draft);
+                } else {
+                  setRejected({
+                    reason: outcome.reason,
+                    rawTextPreview: outcome.rawTextPreview,
+                    ocrConfidencePct: Math.round(outcome.ocrConfidencePct),
+                  });
+                }
+                return;
+              }
+            } finally {
+              busy = false;
+            }
+          }
+          if (!cancelled) {
+            timerId = window.setTimeout(() => void tick(), 280);
+          }
+        };
+
+        timerId = window.setTimeout(() => void tick(), 350);
+      } catch (err) {
+        if (!cancelled) {
+          setLiveCameraError(
+            err instanceof Error
+              ? err.message
+              : 'Camera permission denied. You can still upload a ticket photo below.'
+          );
+        }
+      }
+    };
+
+    void startCamera();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, [liveCameraOpen, state.destinations]);
 
   const currency = state.settings.currency;
+  const t = getTranslations(state.settings.language);
+  const planTier = state.settings.planTier || 'free';
+  const scansThisMonth = state.tickets.filter((tk) =>
+    tk.purchasedAt.startsWith(new Date().toISOString().slice(0, 7))
+  ).length;
   const recentTickets = state.tickets.slice(0, 4);
   const budgetPct = Math.min(
     100,
@@ -56,10 +169,21 @@ export const ScanTicketPage: React.FC = () => {
   );
 
   const handleFile = async (file: File) => {
+    if (planTier === 'free' && scansThisMonth >= FREE_MONTHLY_SCAN_LIMIT) {
+      setRejected({
+        reason: `Free plan limit reached (${FREE_MONTHLY_SCAN_LIMIT}/${FREE_MONTHLY_SCAN_LIMIT} scans this month). Switch to Larga Premium in Plans & Partners for unlimited scans, or log this ride manually for free.`,
+        rawTextPreview: '',
+        ocrConfidencePct: 0,
+      });
+      return;
+    }
     setRejected(null);
     setDraft(null);
     setFileName(file.name);
-    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
     setScanning(true);
     setScanProgress(10);
     setScanStatus('Preparing image...');
@@ -75,7 +199,25 @@ export const ScanTicketPage: React.FC = () => {
       );
 
       if (outcome.isTicket) {
-        setDraft(outcome.draft);
+        // #12 First-Use Ticket Check: reject already-used / already-boarded tickets locally & on Polygon
+        const code = outcome.draft.ticketCode.trim().toUpperCase();
+        const alreadyUsedLocal = state.tickets.find(
+          (t) => t.ticketCode.toUpperCase() === code && t.status === 'used'
+        );
+        const onChain = await verifyTicketOnPolygon(code).catch(() => null);
+        const alreadyBoardedOnChain = Boolean(onChain?.exists && onChain.state === 2);
+
+        if (alreadyUsedLocal || alreadyBoardedOnChain) {
+          setRejected({
+            reason: `Reused Ticket Rejected (${code}): This pass was already boarded/used${
+              alreadyBoardedOnChain ? ' on Polygon LargaRegistry' : ' in your travel record'
+            }. Larga blocks second scans to prevent ticket reuse.`,
+            rawTextPreview: outcome.draft.rawTextPreview,
+            ocrConfidencePct: outcome.draft.confidencePct,
+          });
+        } else {
+          setDraft(outcome.draft);
+        }
       } else {
         setRejected({
           reason: outcome.reason,
@@ -139,10 +281,19 @@ export const ScanTicketPage: React.FC = () => {
   const resetScanner = () => {
     setDraft(null);
     setRejected(null);
-    setPreviewUrl(null);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
     setFileName(null);
     setScanProgress(0);
   };
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   return (
     <div className="space-y-6">
@@ -176,17 +327,26 @@ export const ScanTicketPage: React.FC = () => {
         <div>
           <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
             <span className="ink-highlight">
-              {draft ? 'Confirm scanned ticket' : 'Scan a ticket'}
+              {draft ? 'Confirm scanned ticket' : t.pages.scanTitle}
             </span>
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1.5">
             {draft
-              ? `${draft.confidencePct}% match · Review details and save to your travel record.`
-              : 'Upload a photo of your bus, ferry, train, or flight ticket.'}
+              ? `${draft.confidencePct}% match · ${draft.engineLabel} · Review details and save.`
+              : t.pages.scanSubtitle}
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActivePage('ecosystem')}
+            className="px-3 py-1.5 rounded-full text-[11px] font-mono-code font-bold border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            {planTier === 'free'
+              ? `Free: ${scansThisMonth}/${FREE_MONTHLY_SCAN_LIMIT} scans/mo`
+              : `${planTier.toUpperCase()} · Unlimited scans`}
+          </button>
           {draft || rejected ? (
             <button
               type="button"
@@ -271,7 +431,50 @@ export const ScanTicketPage: React.FC = () => {
             </div>
           ) : !draft ? (
             <>
-              {/* Scanner Dropzone */}
+              {/* Live QR / PDF417 / Aztec Boarding Pass Camera Viewfinder */}
+              {liveCameraOpen ? (
+                <div className="larga-surface rounded-2xl p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <QrCode className="w-4 h-4 text-[var(--text-primary)]" />
+                      <span className="text-sm font-bold text-[var(--text-primary)]">
+                        Live Barcode &amp; Boarding Pass Scanner
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={stopLiveCamera}
+                      className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <VideoOff className="w-3.5 h-3.5" />
+                      Close camera
+                    </button>
+                  </div>
+
+                  {liveCameraError ? (
+                    <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-4 text-xs text-[var(--text-secondary)] space-y-2">
+                      <div className="font-bold text-[var(--text-primary)]">Camera unavailable</div>
+                      <p>{liveCameraError}</p>
+                    </div>
+                  ) : (
+                    <div className="relative rounded-2xl overflow-hidden bg-black border-[1.5px] border-[var(--border-strong)] aspect-video">
+                      <video
+                        ref={videoRef}
+                        playsInline
+                        muted
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <div className="w-56 h-36 sm:w-72 sm:h-40 rounded-2xl border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                      </div>
+                      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/75 text-white text-[11px] font-mono-code whitespace-nowrap">
+                        Align QR, PDF417, or Aztec barcode inside frame
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+              /* Scanner Dropzone */
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -315,11 +518,11 @@ export const ScanTicketPage: React.FC = () => {
                         Drop your official ticket photo here
                       </div>
                       <div className="text-xs text-[var(--text-muted)]">
-                        Bus stubs, ferry tickets, rail receipts, or boarding passes
+                        Auto-decodes QR / PDF417 boarding passes first, then local thermal OCR
                       </div>
                     </div>
                     <div
-                      className="flex items-center gap-2.5 pt-1"
+                      className="flex items-center justify-center flex-wrap gap-2.5 pt-1"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
@@ -337,10 +540,19 @@ export const ScanTicketPage: React.FC = () => {
                         <Camera className="w-3.5 h-3.5" />
                         Take photo
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setLiveCameraOpen(true)}
+                        className="larga-btn-secondary px-4 py-2.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        Live QR / Barcode
+                      </button>
                     </div>
                   </>
                 )}
               </div>
+              )}
 
               {/* Sample Official Tickets */}
               <div className="space-y-2.5">
