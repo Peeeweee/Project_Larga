@@ -24,8 +24,18 @@ import { ACHIEVEMENT_DEFS } from '../data/seedData';
 import { ConfirmDialog, Modal } from '../components/ui/Primitives';
 import { formatDistance, formatShortDate, TRANSPORT_MODE_META } from '../utils/format';
 import { verifyLedgerIntegrity, type ChainAuditReport } from '../utils/blockchain';
-import { isWeb3WalletAvailable, signWithPolygonWallet } from '../utils/polygonClient';
+import {
+  anchorChainHeadOnPolygon,
+  isWeb3WalletAvailable,
+  signWithPolygonWallet,
+} from '../utils/polygonClient';
+import type { Address } from 'viem';
 import { compressAvatarFile } from '../utils/accounts';
+import { downloadPassportCardPng } from '../utils/passportCardExport';
+import { downloadWeeklyReceiptPng } from '../utils/weeklyReceiptCard';
+import { computeCommuterStreaks, evaluateByaheBingo } from '../utils/engagement';
+import { LargaWrappedModal } from '../components/wrapped/LargaWrappedModal';
+import { getTranslations } from '../i18n/translations';
 
 export const ProfilePage: React.FC = () => {
   const {
@@ -39,6 +49,78 @@ export const ProfilePage: React.FC = () => {
   } = useLarga();
 
   const [editOpen, setEditOpen] = useState(false);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
+  const t = getTranslations(state.settings.language);
+
+  const handleDownloadWeeklyReceipt = () => {
+    const bingo = evaluateByaheBingo(state);
+    const streaks = computeCommuterStreaks(state);
+    const now = new Date();
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(now.getDate() - 7);
+    const fourteenDaysAgo = new Date(now);
+    fourteenDaysAgo.setDate(now.getDate() - 14);
+    const d7 = sevenDaysAgo.toISOString().slice(0, 10);
+    const d14 = fourteenDaysAgo.toISOString().slice(0, 10);
+
+    const thisWeekTrips = state.journeys.filter((j) => j.date >= d7);
+    const lastWeekTrips = state.journeys.filter((j) => j.date >= d14 && j.date < d7);
+    const blocks = state.ledgerBlocks || [];
+    const verifyCode =
+      state.tickets[0]?.ticketCode ||
+      (blocks.length > 0 ? blocks[blocks.length - 1].blockHash.slice(0, 20) : state.profile.passportId);
+    const verifyUrl = `${window.location.origin}${window.location.pathname}?verify=${encodeURIComponent(verifyCode)}`;
+
+    downloadWeeklyReceiptPng({
+      weekKey: bingo.weekKey,
+      travelerName: state.profile.name,
+      username: state.profile.username,
+      passportId: state.profile.passportId,
+      ridesThisWeek: thisWeekTrips.length || state.journeys.slice(0, 5).length,
+      distanceKmThisWeek: thisWeekTrips.reduce((a, j) => a + j.distanceKm, 0),
+      spentThisWeekPhp: thisWeekTrips.reduce((a, j) => a + j.farePhp, 0),
+      spentLastWeekPhp: lastWeekTrips.reduce((a, j) => a + j.farePhp, 0),
+      bingoSquares: bingo.completedCount,
+      bingoLines: bingo.completedLines.length,
+      underBudgetDays: streaks.daysUnderBudgetStreak,
+      currency: state.settings.currency,
+      verifyCode,
+      verifyUrl,
+    });
+    pushToast({
+      title: 'Weekly Commute Receipt PNG downloaded',
+      description: 'Thermal-style share card with verification QR reference saved.',
+      variant: 'success',
+    });
+  };
+
+  const handleDownloadPassportPng = () => {
+    const blocks = state.ledgerBlocks || [];
+    const headHash = blocks.length > 0 ? blocks[blocks.length - 1].blockHash : undefined;
+    downloadPassportCardPng({
+      name: state.profile.name,
+      username: state.profile.username,
+      homeCity: state.profile.homeCity,
+      passportId: state.profile.passportId,
+      memberSince: state.profile.memberSince,
+      explorerRank: `Lvl ${metrics.explorerLevel} · ${metrics.explorerTitle}`,
+      totalTrips: metrics.totalJourneys,
+      totalDistanceKm: metrics.totalDistanceKm,
+      destinationsVisited: metrics.totalDestinationsVisited,
+      destinationsTotal: metrics.totalDestinationsCount,
+      explorationPercent: metrics.explorationPercent,
+      mostUsedMode: metrics.mostUsedMode,
+      badgesUnlocked: Object.keys(state.unlockedAchievementDates).length,
+      chainBlocksCount: blocks.length,
+      chainHeadHash: headHash,
+      darkTheme: state.settings.theme === 'dark',
+    });
+    pushToast({
+      title: 'Travel Passport PNG downloaded',
+      description: 'Ready to share on social media or save to your photos.',
+      variant: 'success',
+    });
+  };
   const [name, setName] = useState(state.profile.name);
   const [username, setUsername] = useState(state.profile.username);
   const [homeCity, setHomeCity] = useState(state.profile.homeCity);
@@ -63,6 +145,8 @@ export const ProfilePage: React.FC = () => {
   const [isTamperDemo, setIsTamperDemo] = useState(false);
   const [auditing, setAuditing] = useState(false);
   const [signedProof, setSignedProof] = useState<string | null>(null);
+  const [anchoringChain, setAnchoringChain] = useState(false);
+  const [anchorTx, setAnchorTx] = useState<{ txHash: string; explorerUrl: string } | null>(null);
   const [confirmProfileAction, setConfirmProfileAction] = useState<
     'save-profile' | 'toggle-pass' | 'sign-proof' | null
   >(null);
@@ -300,36 +384,92 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
+  const handleAnchorChainHead = async () => {
+    if (anchoringChain || ledgerBlocks.length === 0) return;
+    setAnchoringChain(true);
+    try {
+      const latest = ledgerBlocks[ledgerBlocks.length - 1];
+      const res = await anchorChainHeadOnPolygon(
+        state.profile.walletAddress as Address,
+        latest.blockHash,
+        ledgerBlocks.length
+      );
+      setAnchorTx(res);
+      pushToast({
+        title: 'Travel Chain anchored on Polygon Amoy!',
+        description: `${ledgerBlocks.length} blocks locked via tx ${res.txHash.slice(0, 16)}...`,
+        variant: 'success',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Polygon batch anchor unavailable',
+        description:
+          err instanceof Error
+            ? err.message
+            : 'Connect a Web3 wallet and set VITE_LARGA_REGISTRY_ADDRESS in .env.local.',
+        variant: 'warning',
+      });
+    } finally {
+      setAnchoringChain(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="font-sketch text-4xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-            <span className="ink-highlight">Travel Passport</span>
+            <span className="ink-highlight">{t.pages.profileTitle}</span>
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Your portable travel identity, verified SHA-256 record chain, and Polygon Web3 bridge.
+            {t.pages.profileSubtitle}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap xl:flex-nowrap shrink-0">
           <button
             type="button"
-            onClick={handleSharePassport}
-            className="larga-btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            onClick={() => setWrappedOpen(true)}
+            className="larga-btn-primary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <Share2 className="w-3.5 h-3.5" />
-            Share Passport
+            <Award className="w-3.5 h-3.5 shrink-0" />
+            Wrapped
           </button>
           <button
             type="button"
-            onClick={() => setEditOpen(true)}
-            className="larga-btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            onClick={handleDownloadWeeklyReceipt}
+            className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <Edit3 className="w-3.5 h-3.5" />
-            Edit Profile
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            Receipt
           </button>
+          <button
+            type="button"
+            onClick={handleDownloadPassportPng}
+            className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            PNG
+          </button>
+          <div className="inline-flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleSharePassport}
+              className="larga-btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              {t.common.sharePassport}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditOpen(true)}
+              className="larga-btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+              {t.common.editProfile}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -522,8 +662,17 @@ export const ProfilePage: React.FC = () => {
             </button>
           </div>
 
-          {/* Audit Utility Bar: Tamper Test, Export Proof, Public Verifier */}
+          {/* Audit Utility Bar: Polygon Batch Anchor, Tamper Test, Export Proof, Public Verifier */}
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => void handleAnchorChainHead()}
+              disabled={anchoringChain || ledgerBlocks.length === 0}
+              className="larga-btn-primary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              {anchoringChain ? 'Anchoring...' : 'Anchor Chain on Polygon'}
+            </button>
             <button
               type="button"
               onClick={() => void handleSimulateTamperTest()}
@@ -533,6 +682,16 @@ export const ProfilePage: React.FC = () => {
               <FlaskConical className="w-3.5 h-3.5" />
               Test Tamper Detection
             </button>
+            {anchorTx && (
+              <a
+                href={anchorTx.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-1.5 rounded-full text-[11px] font-mono-code font-bold border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] underline"
+              >
+                Anchored Tx: {anchorTx.txHash.slice(0, 12)}...
+              </a>
+            )}
             <button
               type="button"
               onClick={handleExportChainProof}
@@ -552,6 +711,17 @@ export const ProfilePage: React.FC = () => {
               <Search className="w-3.5 h-3.5" />
               Verify External Proof
             </button>
+          </div>
+
+          {/* #11 Auto-Anchoring Policy Status Bar */}
+          <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-4 py-2.5 flex items-center justify-between gap-3 text-[11px]">
+            <span className="text-[var(--text-secondary)]">
+              <strong>Auto-Anchor Policy:</strong> Batches seal every 5 new blocks (
+              {ledgerBlocks.length % 5}/5 queued) via Polygon Amoy / Gasless Relayer.
+            </span>
+            <span className="font-mono-code font-bold text-[var(--text-primary)] shrink-0">
+              {ledgerBlocks.length} total blocks
+            </span>
           </div>
 
           {auditReport && (
@@ -903,6 +1073,7 @@ export const ProfilePage: React.FC = () => {
               ]
         }
       />
+      <LargaWrappedModal open={wrappedOpen} onClose={() => setWrappedOpen(false)} />
     </div>
   );
 };
