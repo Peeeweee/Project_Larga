@@ -10,6 +10,7 @@ import React, {
 import type {
   AchievementMetric,
   AppSettings,
+  AvailableRoute,
   CurrencyCode,
   Destination,
   Friend,
@@ -110,6 +111,8 @@ interface LargaContextValue {
   toggleWalletConnection: () => void;
   connectMetaMaskPolygon: () => Promise<void>;
   resetDemoData: () => void;
+  wipeAllTravelData: () => void;
+  importOpenTransitRoutes: (routes: AvailableRoute[]) => void;
 
   // Destinations
   confirmVisit: (destinationId: string, visited: boolean) => void;
@@ -133,6 +136,7 @@ interface LargaContextValue {
     departureDate: string;
     departureTime: string;
     passengers: number;
+    reverse?: boolean;
   }) => Ticket | null;
   saveScannedTicketAndTrip: (params: {
     originId: string;
@@ -882,6 +886,45 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, [activeAccountId, pushToast]);
 
+  const wipeAllTravelData = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      destinations: prev.destinations.map((d) => ({
+        ...d,
+        visited: false,
+        visitedConfirmedAt: undefined,
+        wishlist: false,
+      })),
+      journeys: [],
+      tickets: [],
+      plannedTrips: [],
+      sharedTrips: [],
+      unlockedAchievementDates: {},
+      ledgerBlocks: [],
+    }));
+    pushToast({
+      title: 'All travel data deleted',
+      description: 'Trips, tickets, visited stamps, and chain history have been wiped from this account.',
+      variant: 'warning',
+    });
+  }, [pushToast]);
+
+  const importOpenTransitRoutes = useCallback(
+    (routes: AvailableRoute[]) => {
+      if (routes.length === 0) return;
+      setState((prev) => ({
+        ...prev,
+        availableRoutes: [...routes, ...prev.availableRoutes],
+      }));
+      pushToast({
+        title: `Imported ${routes.length} open transit routes`,
+        description: 'Now available in Tickets → Book Routes with community source credit.',
+        variant: 'success',
+      });
+    },
+    [pushToast]
+  );
+
   const confirmVisit = useCallback(
     (destinationId: string, visited: boolean) => {
       const today = new Date().toISOString().slice(0, 10);
@@ -1116,9 +1159,15 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       departureDate: string;
       departureTime: string;
       passengers: number;
+      reverse?: boolean;
     }): Ticket | null => {
       const route = state.availableRoutes.find((r) => r.id === params.routeId);
       if (!route) return null;
+
+      const origId = params.reverse ? route.destinationId : route.originId;
+      const origName = params.reverse ? route.destinationName : route.originName;
+      const destId = params.reverse ? route.originId : route.destinationId;
+      const destName = params.reverse ? route.originName : route.destinationName;
 
       const nowIso = new Date().toISOString();
       const codeNum = Math.floor(1000 + Math.random() * 8999);
@@ -1127,13 +1176,13 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const proof = mintSimulatedTicketProof(ticketCode, state.profile.walletAddress, nowIso);
 
       const ticket: Ticket = {
-        id: `tkt-${Date.now()}`,
+        id: `tkt-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         ticketCode,
         routeId: route.id,
-        originId: route.originId,
-        originName: route.originName,
-        destinationId: route.destinationId,
-        destinationName: route.destinationName,
+        originId: origId,
+        originName: origName,
+        destinationId: destId,
+        destinationName: destName,
         mode: route.mode,
         operator: route.operator,
         departureDate: params.departureDate,
@@ -1157,7 +1206,7 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       recordChainEvent(
         'TICKET_ISSUED',
-        `Ticket ${ticketCode} · ${route.originName} → ${route.destinationName}`,
+        `Ticket ${ticketCode} · ${origName} → ${destName}`,
         `${ticketCode}|PHP${route.farePhp * params.passengers}`
       );
 
@@ -2147,6 +2196,8 @@ export const LargaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toggleWalletConnection,
         connectMetaMaskPolygon,
         resetDemoData,
+        wipeAllTravelData,
+        importOpenTransitRoutes,
         confirmVisit,
         toggleWishlist,
         addCustomDestination,

@@ -9,7 +9,8 @@ export type PageId =
   | 'challenges'
   | 'discovery'
   | 'profile'
-  | 'settings';
+  | 'settings'
+  | 'ecosystem';
 
 export type TransportMode =
   | 'bus'
@@ -73,7 +74,11 @@ export interface Journey {
   linkedTicketId?: string;
   expenseSource: ExpenseSource;
   notes: string;
+  tripGroup?: string;
+  discountApplied?: boolean;
+  discountSavedPhp?: number;
   photoLabel?: string;
+  photoUrl?: string;
   receiptUrl?: string;
   visitConfirmed: boolean;
 }
@@ -204,7 +209,8 @@ export interface Challenge {
   id: string;
   title: string;
   description: string;
-  category: 'monthly' | 'mode' | 'destination';
+  category: 'monthly' | 'mode' | 'destination' | 'saving';
+  safetyTag?: 'saving' | 'eco' | 'daytime_explore' | 'social';
   metric: AchievementMetric;
   target: number;
   joined: boolean;
@@ -245,13 +251,22 @@ export interface AppSettings {
   language: LanguageCode;
   monthlyBudgetPhp: number;
   locationTracking: boolean;
-  geminiApiKey?: string;
+  skipOpeningIntro?: boolean;
+  discountTier?: 'none' | 'student' | 'senior' | 'pwd';
+  planTier?: 'free' | 'premium' | 'business';
+  ecosystem?: {
+    shareAnonymousCommuteInsights: boolean;
+    showLocalDealsNearStops: boolean;
+  };
   privacy: {
     shareMapWithFriends: boolean;
     shareStatsWithFriends: boolean;
     shareActivityFeed: boolean;
     allowFriendRequests: boolean;
     publicPassport: boolean;
+    delaySharingUntilCompleted?: boolean;
+    cityLevelRounding?: boolean;
+    hiddenZones?: string[];
   };
   notifications: {
     ticketReminders: boolean;

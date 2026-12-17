@@ -1233,13 +1233,16 @@ export function createInitialState(): LargaState {
       language: 'en',
       monthlyBudgetPhp: 6500,
       locationTracking: false,
-      geminiApiKey: '',
+      skipOpeningIntro: false,
       privacy: {
         shareMapWithFriends: true,
         shareStatsWithFriends: true,
         shareActivityFeed: true,
         allowFriendRequests: true,
         publicPassport: false,
+        delaySharingUntilCompleted: true,
+        cityLevelRounding: true,
+        hiddenZones: ['Home', 'School'],
       },
       notifications: {
         ticketReminders: true,
